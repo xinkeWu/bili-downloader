@@ -1,0 +1,28 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+logging:
+  level:
+    com.bilibili: info
+    org.springframework: info
+    okhttp3.OkHttpClient: info
+
+# 伪装请求
+request:
+  user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36
+  referer: https://www.bilibili.com
+  cookie:
+    SESSDATA: 5f30b571%2C1789206053%2C726b6%2A32CjBKEB17F7NyozclweOSQm8lVP9D32lq8uCo3syziUyZ7dyw6e3NsnYH7M01DLgnjjYSVkVsOEdyMkFYWklUcWhuNUdXUjZ5YlJ1ZGltMGx3NnY5dl9pc2hhS1FpUk5kbFRJbjZPX3dqWktWNzJuS3MzR2d5QWFYZlFwdVFxWFltQjdJS1Y1M2tBIIEC
+    bili_jct: aa37f5d6a42de211ca2aa1ae07064dea
+    DedeUserID: 1572213797
+
+# 下载目录
+download:
+  path: D:/data
+
+# 线程池
+threads:
+  # 并发数量，1-2：稳定，3-5：偶尔 reset，>5：基本被封
+  num: 3
