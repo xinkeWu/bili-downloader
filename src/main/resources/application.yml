@@ -18,7 +18,12 @@ request:
 download:
   path: D:/data
 
+# 视频
+video:
+  # 是否加入前缀
+  prefix: false
+
 # 线程池
 threads:
-  # 并发数量，必须大于1，1-2：稳定，3-5：偶尔 reset，>5：基本被封
+  # 并发数量，1-2：稳定，3-5：偶尔重置，>5：基本被封
   num: 3

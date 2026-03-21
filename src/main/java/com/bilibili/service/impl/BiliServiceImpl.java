@@ -5,7 +5,6 @@ import com.bilibili.util.FfmpegUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.BarcodeFormat;
-import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
@@ -17,12 +16,8 @@ import javax.annotation.PostConstruct;
 import javax.annotation.Resource;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
 import java.io.InputStream;
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -41,6 +36,8 @@ public class BiliServiceImpl implements BiliService {
     private String userAgent;
     @Value("${request.referer}")
     private String referer;
+    @Value("${video.prefix}")
+    private boolean prefix;
 
     @Resource
     private OkHttpClient client;
@@ -48,7 +45,6 @@ public class BiliServiceImpl implements BiliService {
     private ExecutorService executor;
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final Scanner scanner = new Scanner(System.in);
 
     // 👉 Cookie（核心）
     private String cookie;
@@ -58,25 +54,64 @@ public class BiliServiceImpl implements BiliService {
             System.out.println("未检测到Cookie，开始扫码登录...");
             loginByQr();
         }
-        Path path = Paths.get("cookie.txt");
-        this.cookie = new String(Files.readAllBytes(path));
+        this.cookie = getCookie();
     }
 
-    //校验cookie是否过期
+    // 获取 cookie
     private synchronized String getCookie() throws Exception {
         // 1️⃣ 内存 cookie 优先
-        if (this.cookie != null && !this.cookie.isEmpty()) return this.cookie;
-
-        // 2️⃣ 文件 cookie
-        String fileCookie = loadCookieFromFile();
-        if (fileCookie != null && !fileCookie.isEmpty()) {
-            this.cookie = fileCookie;
-            return this.cookie;
+        if (this.cookie == null || this.cookie.isEmpty()) {
+            // 2️⃣ 文件 cookie
+            String fileCookie = loadCookieFromFile();
+            if (fileCookie != null && !fileCookie.isEmpty()) {
+                this.cookie = fileCookie;
+            }
         }
 
-        // 3️⃣ 扫码登录获取
-        loginByQr();
+        if(!checkCookieValid(this.cookie)){
+            System.out.println("⚠️ Cookie 已过期");
+            // 3️⃣ 扫码登录获取
+            loginByQr();
+        }
         return this.cookie;
+    }
+
+    // 校验 cookie 是否有效
+    private boolean checkCookieValid(String cookie) {
+        try {
+            String url = "https://api.bilibili.com/x/web-interface/nav";
+
+            Request req = new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .header("Referer", "https://www.bilibili.com")
+                    .header("Cookie", cookie)
+                    .build();
+
+            try (Response res = client.newCall(req).execute()) {
+
+                if (!res.isSuccessful()) {
+                    return false;
+                }
+
+                String body = res.body().string();
+                JsonNode json = mapper.readTree(body);
+                JsonNode data = json.get("data");
+
+                int code = json.get("code").asInt();
+                boolean isLogin = data.get("isLogin").asBoolean();
+                String uname = data.get("uname").asText();
+
+                if (isLogin && code == 0) {
+                    // System.out.println("当前登录用户: " + uname);
+                    return true;
+                }
+                // -101：未登录 / cookie失效
+                return false;
+            }
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
@@ -84,20 +119,25 @@ public class BiliServiceImpl implements BiliService {
         JsonNode view = getView(bvid);
         String title = view.get("data").get("title").asText();
 
-        // 👉 视频主目录
+        // 视频主目录
         String videoDir = downloadPath + "/" + sanitize(title);
-        new File(videoDir).mkdirs();
+        File dirFile = new File(videoDir);
+        // 不存在 → 创建
+        if (!dirFile.exists()) {
+            boolean ok = dirFile.mkdirs();
+            if (!ok) {
+                throw new RuntimeException("目录创建失败: " + videoDir);
+            }
+        }
 
         JsonNode pages = view.get("data").get("pages");
-
         List<Future<?>> futures = new ArrayList<>();
         int index = 1;
         for (JsonNode page : pages) {
             long cid = page.get("cid").asLong();
             String part = page.get("part").asText();
 
-//            String partName = "P" + index + "."+ sanitize(part);
-            String partName = sanitize(part);
+            String partName = prefix  ? ("P" + index + "." + sanitize(part)) : sanitize(part);
             String mp4Path = videoDir + "/" + partName + ".mp4";
             File mp4 = new File(mp4Path);
 
@@ -125,13 +165,16 @@ public class BiliServiceImpl implements BiliService {
         for (Future<?> f : futures) {
             f.get();
         }
-        // ✅ 视频集下载完成
-        System.out.println("🎉 整个视频集下载完成！");
+        //清除残留文件
+        if(cleanupResidualFiles(videoDir)){
+            System.out.println("🎉 整个视频集下载完成！");
+        } else {
+            System.out.println("⚠️ 视频下载存在异常，请重试！");
+        }
     }
 
-    //获取视频
+    // 获取视频
     private JsonNode getView(String bvid) throws Exception {
-        String cookie = getCookie(); // ✅ 确保 cookie 有效
         String url = "https://api.bilibili.com/x/web-interface/view?bvid=" + bvid;
 
         int retry = 3;
@@ -156,14 +199,17 @@ public class BiliServiceImpl implements BiliService {
                     if (res.isSuccessful()) {
                         JsonNode json = mapper.readTree(body);
 
-                        if (json.get("code").asInt() == 0) {
+                        int code = json.get("code").asInt();
+                        if (code == 0) {
                             return json;
-                        } else {
+                        } else if (code == -101 || code == -400){
                             System.out.println("⚠️ Cookie可能失效，重新登录...");
                             // 自动刷新
                             loginByQr();
                             cookie = this.cookie;
                             return getView(bvid); // 重试一次
+                        } else {
+                            throw new RuntimeException("接口异常: " + code);
                         }
                     }
                 }
@@ -172,12 +218,10 @@ public class BiliServiceImpl implements BiliService {
                 Thread.sleep(1000);
             }
         }
-
         throw new RuntimeException("获取视频信息失败");
     }
 
     private void downloadSingle(String bvid, long cid, String dir, String name) throws Exception {
-        String cookie = getCookie(); // ✅ 确保 cookie 有效
         String url = "https://api.bilibili.com/x/player/playurl"
                 + "?bvid=" + bvid
                 + "&cid=" + cid
@@ -199,34 +243,34 @@ public class BiliServiceImpl implements BiliService {
                     .get("data").get("dash");
             // 选最高码率视频
             JsonNode bestVideo = null;
-            // ✅ 第一轮：优先找 1080P
+            // 👉 一次遍历选最优（按 id + bandwidth）
             for (JsonNode v : dash.get("video")) {
-                int height = v.get("height").asInt();
-                if (height >= 1080) {
-                    if (bestVideo == null ||
-                            v.get("bandwidth").asInt() > bestVideo.get("bandwidth").asInt()) {
-                        bestVideo = v;
-                    }
-                }
-            }
-            // ✅ 第二轮：如果没有1080P，降级
-            if (bestVideo == null) {
-                //是否重新刷新cookie
-                System.out.println("⚠️ 当前视频没有1080P，是否重新登录尝试: 1 是，2 否");
-                String content = scanner.nextLine();
-                if("1".equals(content)){
-                    loginByQr(); // 自动扫码登录
-                    cookie = this.cookie;
-                    downloadSingle(bvid, cid, dir, name); // 重试一次
+
+                if (bestVideo == null) {
+                    bestVideo = v;
+                    continue;
                 }
 
-                System.out.println("已为您自动降级为最高清晰度");
-                for (JsonNode v : dash.get("video")) {
-                    if (bestVideo == null ||
-                            v.get("bandwidth").asInt() > bestVideo.get("bandwidth").asInt()) {
-                        bestVideo = v;
-                    }
+                int id1 = v.get("id").asInt();
+                int id2 = bestVideo.get("id").asInt();
+
+                if (id1 > id2 ||
+                        (id1 == id2 && v.get("bandwidth").asInt() > bestVideo.get("bandwidth").asInt())) {
+                    bestVideo = v;
                 }
+            }
+
+            if (bestVideo == null) {
+                throw new RuntimeException("未找到可用视频流");
+            }
+
+            // 👉 判断是否低于1080P（关键）
+            int bestId = bestVideo.get("id").asInt();
+
+            String qualityMsg = "";
+            if (bestId < 80) { // 80 = 1080P
+                qualityMsg = " ⚠️ 当前视频最高仅支持 "
+                        + bestVideo.get("height").asInt() + "P，已自动选择最高清晰度";
             }
 
             String videoUrl = bestVideo.get("baseUrl").asText();
@@ -236,7 +280,7 @@ public class BiliServiceImpl implements BiliService {
             String audioPath = dir + "/" + name + "_audio.m4s";
 
             // 👉 下载视频和音频，进度条合并
-            downloadVideoAndAudioCombined(videoUrl, audioUrl, videoPath, audioPath, name);
+            downloadVideoAndAudioCombined(videoUrl, audioUrl, videoPath, audioPath, name, qualityMsg);
 
             // 合并
             boolean success = FfmpegUtil.merge(dir, name);
@@ -248,66 +292,146 @@ public class BiliServiceImpl implements BiliService {
         }
     }
 
-    private void downloadVideoAndAudioCombined(String videoUrl, String audioUrl, String videoPath, String audioPath, String name) throws Exception {
+    private void downloadVideoAndAudioCombined(String videoUrl,
+                                               String audioUrl,
+                                               String videoPath,
+                                               String audioPath,
+                                               String name,
+                                               String qualityMsg) throws Exception {
+
         long videoSize = getContentLength(videoUrl);
         long audioSize = getContentLength(audioUrl);
+
         long totalBytes = videoSize + audioSize;
+
         long downloaded = 0;
 
-        // 下载视频
+        // 视频
         downloaded += downloadWithProgress(videoUrl, videoPath, downloaded, totalBytes, name);
 
-        // 下载音频
+        // 音频
         downloaded += downloadWithProgress(audioUrl, audioPath, downloaded, totalBytes, name);
 
-        // 完成后打印 100%
-        int barLength = 50;
-        StringBuilder bar = new StringBuilder();
-        for (int i = 0; i < barLength; i++) bar.append("█");
-        System.out.println("\r ✅ 下载完成: " + name);
+        // 👉 重命名 tmp → 正式文件
+        renameTmp(videoPath);
+        renameTmp(audioPath);
+
+        System.out.println("\r ✅ 下载完成: " + name + "  " + qualityMsg);
+    }
+    // tmp 文件处理
+    private void renameTmp(String filePath) {
+        Path tmp = Paths.get(filePath + ".tmp");
+        Path target = Paths.get(filePath);
+
+        try {
+            if (!Files.exists(tmp)) {
+                return;
+            }
+            // ✅ 如果目标存在，先删除
+            if (Files.exists(target)) {
+                Files.delete(target);
+            }
+            // ✅ 原子替换
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
-    private long downloadWithProgress(String url, String filePath, long downloadedSoFar, long totalBytes, String name) throws Exception {
-        Request req = new Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .header("Referer", referer)
-                .build();
+    // 下载
+    private long downloadWithProgress(String url,
+                                      String filePath,
+                                      long downloadedSoFar,
+                                      long totalBytes,
+                                      String name) throws Exception {
 
-        try (Response res = client.newCall(req).execute()){
-            long contentLength = res.body().contentLength();
-            long downloaded = 0;
+        File tmpFile = new File(filePath + ".tmp");
+        // ✅ 确保父目录存在
+        File parent = tmpFile.getParentFile();
+        if (!parent.exists()) {
+            parent.mkdirs();
+        }
+        // 👉 断点续传
+        long downloaded = tmpFile.exists() ? tmpFile.length() : 0;
+        int maxRetry = 5;
 
-            try (InputStream in = res.body().byteStream();
-                 FileOutputStream out = new FileOutputStream(filePath)) {
+        for (int retry = 0; retry < maxRetry; retry++) {
+            long startTime = System.currentTimeMillis(); // ✅ 整体超时控制
+            try {
+                Request req = new Request.Builder()
+                        .url(url)
+                        .header("User-Agent", userAgent)
+                        .header("Referer", referer)
+                        .header("Range", "bytes=" + downloaded + "-")
+                        .header("Accept-Encoding", "identity")
+                        .build();
+                try (Response res = client.newCall(req).execute()) {
+                    if (!res.isSuccessful()) {
+                        throw new RuntimeException("请求失败: " + res.code());
+                    }
+                    InputStream in = res.body().byteStream();
+                    try (FileOutputStream out = new FileOutputStream(tmpFile, true)) {
 
-                byte[] buf = new byte[8192];
-                int len;
-                int lastProgress = -1;
-                while ((len = in.read(buf)) != -1) {
-                    out.write(buf, 0, len);
-                    downloaded += len;
+                        byte[] buf = new byte[8192];
+                        int len;
+                        int lastProgress = -1;
 
-                    if (totalBytes > 0) {
-                        int progress = (int) ((downloaded + downloadedSoFar) * 100 / totalBytes);
-                        if (progress != lastProgress) {
-                            lastProgress = progress;
+                        long lastTime = System.currentTimeMillis(); // ✅ 数据更新时间
 
-                            // 控制台进度条长度 50
-                            int barLength = 50;
-                            int filledLength = progress * barLength / 100;
-                            StringBuilder bar = new StringBuilder();
-                            for (int i = 0; i < filledLength; i++) bar.append("█");
-                            for (int i = filledLength; i < barLength; i++) bar.append("-");
+                        while (true) {
+                            // ✅ 1. 读数据（可能阻塞，但会被 readTimeout 打断）
+                            len = in.read(buf);
+                            // ✅ 2. 结束
+                            if (len == -1) {
+                                break;
+                            }
+                            out.write(buf, 0, len);
+                            downloaded += len;
+                            // ✅ 3. 更新“有数据时间”
+                            lastTime = System.currentTimeMillis();
+                            // ✅ 4. 卡死检测（双保险）
+                            if (System.currentTimeMillis() - lastTime > 60000) {
+                                throw new RuntimeException("下载卡死（60秒无数据）: " + name);
+                            }
+                            // ✅ 5. 整体超时（防止慢速假死）
+                            if (System.currentTimeMillis() - startTime > 5 * 60 * 1000) {
+                                throw new RuntimeException("下载超时（5分钟）: " + name);
+                            }
+                            // ✅ 6. 进度条
+                            if (totalBytes > 0) {
+                                int progress = (int) ((downloaded + downloadedSoFar) * 100 / totalBytes);
 
-                            System.out.print("\r[" + bar + "] " + progress + "%  " + name);
+                                if (progress != lastProgress) {
+                                    lastProgress = progress;
+
+                                    int barLength = 50;
+                                    int filledLength = progress * barLength / 100;
+
+                                    StringBuilder bar = new StringBuilder();
+                                    for (int i = 0; i <= filledLength; i++) bar.append("█");
+                                    for (int i = filledLength; i < barLength; i++) bar.append("-");
+
+                                    System.out.print("\r[" + bar + "] " + progress + "%  " + name);
+                                }
+                            }
                         }
                     }
                 }
+                // ✅ 成功直接 break
+                break;
+            } catch (Exception e) {
+                System.out.println("\n⚠️ 下载失败，重试 " + (retry + 1) + "/" + maxRetry + " : " + name);
+                if (retry == maxRetry - 1) {
+                    throw e;
+                }
+                // ✅ 关键：重新计算已下载大小（防止写入失败）
+                downloaded = tmpFile.exists() ? tmpFile.length() : 0;
+                // ✅ 指数退避
+                Thread.sleep(1000 * (retry + 1));
             }
-
-            return downloaded;
         }
+        return downloaded;
     }
 
     // 获取文件总大小
@@ -316,18 +440,29 @@ public class BiliServiceImpl implements BiliService {
                 .url(url)
                 .header("User-Agent", userAgent)
                 .header("Referer", referer)
+                .header("Accept-Encoding", "identity")
                 .build();
-        try (Response res = client.newCall(req).execute()){
-            return res.body().contentLength();
+
+        try (Response res = client.newCall(req).execute()) {
+            long len = res.body().contentLength();
+            return len > 0 ? len : 0;
         }
     }
 
-    //文件名安全处理
+    // 文件名安全处理
     private String sanitize(String name) {
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        // 去非法字符
+        name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        // 去尾部点和空格（Windows坑）
+        name = name.replaceAll("[\\.\\s]+$", "");
+        // 限制长度（关键）
+        if (name.length() > 100) {
+            name = name.substring(0, 100);
+        }
+        return name;
     }
 
-    //删除 m4s 文件
+    // 删除 m4s 文件
     private void deleteTempFiles(String dir, String name) {
         delete(dir + "/" + name + "_video.m4s");
         delete(dir + "/" + name + "_audio.m4s");
@@ -341,7 +476,7 @@ public class BiliServiceImpl implements BiliService {
         }
     }
 
-    //登录
+    // 登录
     public void loginByQr() throws Exception {
         while (true) {
             // 1. 获取二维码
@@ -363,12 +498,11 @@ public class BiliServiceImpl implements BiliService {
                 System.out.println("🎉 登录成功！");
                 return;
             }
-
             System.out.println("🔄 二维码已过期，重新生成...\n");
         }
     }
 
-    //获取二维码
+    // 获取二维码
     public Map<String, String> getQrCode() throws Exception {
 
         String url = "https://passport.bilibili.com/x/passport-login/web/qrcode/generate";
@@ -394,7 +528,7 @@ public class BiliServiceImpl implements BiliService {
         }
     }
 
-    //生成二维码图片
+    // 生成二维码图片
     public void saveQrImage(String qrText, String filePath) throws Exception {
         int width = 300;  // 图片宽度
         int height = 300; // 图片高度
@@ -408,7 +542,7 @@ public class BiliServiceImpl implements BiliService {
         System.out.println("二维码已生成到: " + filePath);
     }
 
-    //轮询登录
+    // 轮询登录
     public String pollLoginWithStatus(String key) throws Exception {
 
         String url = "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=" + key;
@@ -445,14 +579,12 @@ public class BiliServiceImpl implements BiliService {
                     }
                 }
             }
-
             Thread.sleep(1000);
         }
-
         return null;
     }
 
-    //保存cookie
+    // 保存 cookie
     private String extractCookie(Response res) {
 
         List<String> cookies = res.headers("Set-Cookie");
@@ -479,26 +611,78 @@ public class BiliServiceImpl implements BiliService {
                 map.put(kv[0], kv[1]);
             }
         }
-
         return "SESSDATA=" + map.get("SESSDATA")
                 + "; bili_jct=" + map.get("bili_jct")
                 + "; DedeUserID=" + map.get("DedeUserID");
     }
 
-    //保存cookie
+    // 保存 cookie
     private void saveCookieToFile(String cookie) throws Exception {
         Path path = Paths.get("cookie.txt");
         Files.write(path, cookie.getBytes());
         System.out.println("✅ Cookie 已保存到: " + path.toAbsolutePath());
     }
 
-    //读取cookie
+    // 读取 cookie
      public String loadCookieFromFile() {
         try {
             return new String(Files.readAllBytes(Paths.get("cookie.txt")));
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // 清除残留 m4s 文件
+    private boolean cleanupResidualFiles(String dir) {
+        File folder = new File(dir);
+
+        if (!folder.exists() || !folder.isDirectory()) {
+            return false;
+        }
+
+        File[] files = folder.listFiles();
+        if (files == null) return false;
+
+        int count = 0;
+
+        for (File f : files) {
+            String name = f.getName();
+
+            // 👉 只处理 m4s / tmp 文件
+            if (name.endsWith(".m4s") || name.endsWith(".tmp")) {
+
+                // 👉 判断对应 mp4 是否存在（关键保护）
+                String baseName = name
+                        .replace("_video.m4s", "")
+                        .replace("_audio.m4s", "")
+                        .replace("_video.m4s.tmp", "")
+                        .replace("_audio.m4s.tmp", "");
+
+                File mp4 = new File(dir + "/" + baseName + ".mp4");
+
+                if (mp4.exists() && mp4.length() > 1024 * 100) {
+                    // ✅ 说明已成功合并，可以删
+                    if (deleteWithRetry(f)) {
+                        count++;
+                    }
+                } else {
+                    // ⚠️ 不删，防止误删未完成文件
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    private boolean deleteWithRetry(File f) {
+        for (int i = 0; i < 5; i++) {
+            if (f.delete()) {
+                return true;
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException ignored) {}
+        }
+        return false;
     }
 
 }
