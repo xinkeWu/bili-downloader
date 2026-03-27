@@ -19,8 +19,8 @@ public class OkHttpConfig {
         return new OkHttpClient.Builder()
                 .protocols(Collections.singletonList(okhttp3.Protocol.HTTP_1_1)) // 建议保留
                 .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)   // 👈 【关键：防卡死】
-                .writeTimeout(60, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)   // 👈 【关键：防卡死】
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build();
     }

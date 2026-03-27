@@ -21,6 +21,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * @Description 哔哩哔哩视频下载核心代码
@@ -153,8 +155,8 @@ public class BiliServiceImpl implements BiliService {
                 try {
                     downloadSingle(bvid, cid, videoDir, partName);
                 } catch (Exception e) {
-                    System.err.println("下载失败: " + partName);
-                    e.printStackTrace();
+                    System.err.println("\r❗ 下载失败: " + partName);
+//                    e.printStackTrace();
                 }
             }));
 
@@ -163,7 +165,12 @@ public class BiliServiceImpl implements BiliService {
 
         // 等待所有任务完成
         for (Future<?> f : futures) {
-            f.get();
+            try {
+                f.get(5, TimeUnit.MINUTES); // 🔥 防止永久卡死
+            } catch (TimeoutException e) {
+//                System.out.println("任务超时，强制跳过");
+                f.cancel(true);
+            }
         }
         //清除残留文件
         if(cleanupResidualFiles(videoDir)){
@@ -285,10 +292,10 @@ public class BiliServiceImpl implements BiliService {
             // 合并
             boolean success = FfmpegUtil.merge(dir, name);
 
-            if (success) {
-                // 删除临时 m4s
-                deleteTempFiles(dir, name);
-            }
+//            if (success) {
+//                // 删除临时 m4s
+//                deleteTempFiles(dir, name);
+//            }
         }
     }
 
@@ -335,7 +342,7 @@ public class BiliServiceImpl implements BiliService {
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
 
         } catch (Exception e) {
-            e.printStackTrace();
+//            e.printStackTrace();
         }
     }
 
@@ -421,7 +428,7 @@ public class BiliServiceImpl implements BiliService {
                 // ✅ 成功直接 break
                 break;
             } catch (Exception e) {
-                System.out.println("\n⚠️ 下载失败，重试 " + (retry + 1) + "/" + maxRetry + " : " + name);
+                System.out.println("\r⚠️ 下载失败，重试 " + (retry + 1) + "/" + maxRetry + " : " + name);
                 if (retry == maxRetry - 1) {
                     throw e;
                 }
@@ -469,11 +476,25 @@ public class BiliServiceImpl implements BiliService {
     }
     private void delete(String path) {
         File f = new File(path);
-        if (f.exists()) {
-            if (!f.delete()) {
-                System.out.println("删除失败: " + path);
-            }
+
+        if (!f.exists()) {
+            return;
         }
+        long timeoutMs = 3000; // 👉 最多删 3 秒
+        long start = System.currentTimeMillis();
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (!f.exists()) {
+                return; // 已被删除
+            }
+            if (f.delete()) {
+//                System.out.println("🧹 已删除: " + path);
+                return;
+            }
+            try {
+                Thread.sleep(200); // 小间隔重试
+            } catch (InterruptedException ignored) {}
+        }
+        // ⏰ 超时放弃
     }
 
     // 登录
@@ -643,15 +664,11 @@ public class BiliServiceImpl implements BiliService {
         File[] files = folder.listFiles();
         if (files == null) return false;
 
-        int count = 0;
+        boolean allClean = true; // ✅ 是否全部清理成功
 
         for (File f : files) {
             String name = f.getName();
-
-            // 👉 只处理 m4s / tmp 文件
             if (name.endsWith(".m4s") || name.endsWith(".tmp")) {
-
-                // 👉 判断对应 mp4 是否存在（关键保护）
                 String baseName = name
                         .replace("_video.m4s", "")
                         .replace("_audio.m4s", "")
@@ -661,17 +678,16 @@ public class BiliServiceImpl implements BiliService {
                 File mp4 = new File(dir + "/" + baseName + ".mp4");
 
                 if (mp4.exists() && mp4.length() > 1024 * 100) {
-                    // ✅ 说明已成功合并，可以删
-                    if (deleteWithRetry(f)) {
-                        count++;
+                    if (!deleteWithRetry(f)) {
+                        allClean = false;
                     }
                 } else {
-                    // ⚠️ 不删，防止误删未完成文件
-                    return false;
+                    // ❗ 只记录，不中断
+                    allClean = false;
                 }
             }
         }
-        return true;
+        return allClean;
     }
     private boolean deleteWithRetry(File f) {
         for (int i = 0; i < 5; i++) {
