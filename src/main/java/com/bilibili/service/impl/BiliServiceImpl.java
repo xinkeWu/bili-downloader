@@ -47,6 +47,8 @@ public class BiliServiceImpl implements BiliService {
     private ExecutorService executor;
 
     private final ObjectMapper mapper = new ObjectMapper();
+    // m4s 文件所在目录
+    private final static String M4S_PATH = ".download-resource";
 
     // 👉 Cookie（核心）
     private String cookie;
@@ -105,7 +107,6 @@ public class BiliServiceImpl implements BiliService {
                 String uname = data.get("uname").asText();
 
                 if (isLogin && code == 0) {
-                    // System.out.println("当前登录用户: " + uname);
                     return true;
                 }
                 // -101：未登录 / cookie失效
@@ -123,6 +124,7 @@ public class BiliServiceImpl implements BiliService {
 
         // 视频主目录
         String videoDir = downloadPath + "/" + sanitize(title);
+        String m4sDir = downloadPath + "/" + sanitize(title) + "/" + M4S_PATH;
         File dirFile = new File(videoDir);
         // 不存在 → 创建
         if (!dirFile.exists()) {
@@ -146,6 +148,7 @@ public class BiliServiceImpl implements BiliService {
             // ✅ 如果已经存在 mp4，直接跳过 & 防止锁坏视频（大于 100 KB）
             if (mp4.exists() && mp4.length() > 1024 * 100) {
                 System.out.println(" ✅ 下载完成: " + partName);
+                deleteTempFiles(m4sDir, partName);
                 index++;
                 continue;
             }
@@ -153,13 +156,14 @@ public class BiliServiceImpl implements BiliService {
             // ✅ 每个文件一个线程任务
             futures.add(executor.submit(() -> {
                 try {
-                    downloadSingle(bvid, cid, videoDir, partName);
+                    downloadSingle(bvid, cid, videoDir, partName, m4sDir);
                 } catch (Exception e) {
-                    System.err.println("\r❗ 下载失败: " + partName);
-//                    e.printStackTrace();
+                    if (!mp4.exists() && mp4.length() < 1024 * 100) {
+                        System.err.println("\r❗ 下载失败: " + partName);
+                    }
+                    // e.printStackTrace();
                 }
             }));
-
             index++;
         }
 
@@ -168,12 +172,14 @@ public class BiliServiceImpl implements BiliService {
             try {
                 f.get(5, TimeUnit.MINUTES); // 🔥 防止永久卡死
             } catch (TimeoutException e) {
-//                System.out.println("任务超时，强制跳过");
+                // System.out.println("任务超时，强制跳过");
                 f.cancel(true);
             }
         }
         //清除残留文件
-        if(cleanupResidualFiles(videoDir)){
+        boolean ok1 = cleanupResidualFiles(videoDir);
+        boolean ok2 = cleanupResourceDirIfComplete(videoDir);
+        if(ok1 && ok2){
             System.out.println("🎉 整个视频集下载完成！");
         } else {
             System.out.println("⚠️ 视频下载存在异常，请重试！");
@@ -228,7 +234,7 @@ public class BiliServiceImpl implements BiliService {
         throw new RuntimeException("获取视频信息失败");
     }
 
-    private void downloadSingle(String bvid, long cid, String dir, String name) throws Exception {
+    private void downloadSingle(String bvid, long cid, String dir, String name, String m4sDir) throws Exception {
         String url = "https://api.bilibili.com/x/player/playurl"
                 + "?bvid=" + bvid
                 + "&cid=" + cid
@@ -283,19 +289,14 @@ public class BiliServiceImpl implements BiliService {
             String videoUrl = bestVideo.get("baseUrl").asText();
             String audioUrl = dash.get("audio").get(0).get("baseUrl").asText();
 
-            String videoPath = dir + "/" + name + "_video.m4s";
-            String audioPath = dir + "/" + name + "_audio.m4s";
+            String videoPath = m4sDir + "/" + name + "_video.m4s";
+            String audioPath = m4sDir + "/" + name + "_audio.m4s";
 
             // 👉 下载视频和音频，进度条合并
             downloadVideoAndAudioCombined(videoUrl, audioUrl, videoPath, audioPath, name, qualityMsg);
 
             // 合并
-            boolean success = FfmpegUtil.merge(dir, name);
-
-//            if (success) {
-//                // 删除临时 m4s
-//                deleteTempFiles(dir, name);
-//            }
+            FfmpegUtil.merge(dir, name , m4sDir);
         }
     }
 
@@ -329,7 +330,6 @@ public class BiliServiceImpl implements BiliService {
     private void renameTmp(String filePath) {
         Path tmp = Paths.get(filePath + ".tmp");
         Path target = Paths.get(filePath);
-
         try {
             if (!Files.exists(tmp)) {
                 return;
@@ -340,9 +340,8 @@ public class BiliServiceImpl implements BiliService {
             }
             // ✅ 原子替换
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-
         } catch (Exception e) {
-//            e.printStackTrace();
+            // e.printStackTrace();
         }
     }
 
@@ -449,7 +448,6 @@ public class BiliServiceImpl implements BiliService {
                 .header("Referer", referer)
                 .header("Accept-Encoding", "identity")
                 .build();
-
         try (Response res = client.newCall(req).execute()) {
             long len = res.body().contentLength();
             return len > 0 ? len : 0;
@@ -476,7 +474,6 @@ public class BiliServiceImpl implements BiliService {
     }
     private void delete(String path) {
         File f = new File(path);
-
         if (!f.exists()) {
             return;
         }
@@ -487,7 +484,7 @@ public class BiliServiceImpl implements BiliService {
                 return; // 已被删除
             }
             if (f.delete()) {
-//                System.out.println("🧹 已删除: " + path);
+                // System.out.println("🧹 已删除: " + path);
                 return;
             }
             try {
@@ -511,7 +508,6 @@ public class BiliServiceImpl implements BiliService {
 
             // 3. 轮询登录
             String cookie = pollLoginWithStatus(key);
-
             if (cookie != null) {
                 saveCookieToFile(cookie);
                 // ✅ 必须更新内存 cookie（否则后续请求还是旧cookie）
@@ -525,14 +521,11 @@ public class BiliServiceImpl implements BiliService {
 
     // 获取二维码
     public Map<String, String> getQrCode() throws Exception {
-
         String url = "https://passport.bilibili.com/x/passport-login/web/qrcode/generate";
-
         Request req = new Request.Builder()
                 .url(url)
                 .get()
                 .build();
-
         try (Response res = client.newCall(req).execute()) {
             String body = res.body().string();
 
@@ -565,24 +558,17 @@ public class BiliServiceImpl implements BiliService {
 
     // 轮询登录
     public String pollLoginWithStatus(String key) throws Exception {
-
         String url = "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=" + key;
-
         int lastStatus = -1;
-
         for (int i = 0; i < 120; i++) {
-
             Request req = new Request.Builder().url(url).get().build();
-
             try (Response res = client.newCall(req).execute()) {
-
                 JsonNode data = mapper.readTree(res.body().string()).get("data");
                 int code = data.get("code").asInt();
 
                 // ✅ 状态变化才打印（避免刷屏）
                 if (code != lastStatus) {
                     lastStatus = code;
-
                     switch (code) {
                         case 86101:
                             System.out.println("⏳ 等待扫码...");
@@ -653,52 +639,126 @@ public class BiliServiceImpl implements BiliService {
         }
     }
 
-    // 清除残留 m4s 文件
+    // 清除 m4s 临时文件
     private boolean cleanupResidualFiles(String dir) {
-        File folder = new File(dir);
-
-        if (!folder.exists() || !folder.isDirectory()) {
-            return false;
+        File resourceDir = new File(dir,M4S_PATH);
+        if (!resourceDir.exists() || !resourceDir.isDirectory()) {
+            return true; // 没有资源目录，视为干净
         }
 
-        File[] files = folder.listFiles();
-        if (files == null) return false;
+        File[] files = resourceDir.listFiles();
+        if (files == null) return true;
 
-        boolean allClean = true; // ✅ 是否全部清理成功
-
+        boolean allClean = true;
         for (File f : files) {
             String name = f.getName();
-            if (name.endsWith(".m4s") || name.endsWith(".tmp")) {
-                String baseName = name
-                        .replace("_video.m4s", "")
-                        .replace("_audio.m4s", "")
-                        .replace("_video.m4s.tmp", "")
-                        .replace("_audio.m4s.tmp", "");
-
-                File mp4 = new File(dir + "/" + baseName + ".mp4");
-
-                if (mp4.exists() && mp4.length() > 1024 * 100) {
-                    if (!deleteWithRetry(f)) {
-                        allClean = false;
-                    }
-                } else {
-                    // ❗ 只记录，不中断
+            // 👉 只处理 m4s / tmp
+            if (!(name.endsWith(".m4s") || name.endsWith(".tmp"))) {
+                continue;
+            }
+            // 👉 提取 baseName
+            String baseName = name
+                    .replace("_video.m4s", "")
+                    .replace("_audio.m4s", "")
+                    .replace("_video.m4s.tmp", "")
+                    .replace("_audio.m4s.tmp", "");
+            File mp4 = new File(dir, baseName + ".mp4");
+            // ✅ 只有 mp4 正常才删除
+            if (mp4.exists() && mp4.length() > 1024 * 100) {
+                if (!deleteWithTimeout(f, 3000)) {
+                    // System.out.println("⚠️ 删除超时(跳过): " + f.getName());
                     allClean = false;
                 }
+            } else {
+                // 👉 不删除未完成任务
+                allClean = false;
             }
         }
         return allClean;
     }
-    private boolean deleteWithRetry(File f) {
-        for (int i = 0; i < 5; i++) {
-            if (f.delete()) {
+    private boolean deleteWithTimeout(File file, long timeoutMs) {
+        long start = System.currentTimeMillis();
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (!file.exists() || file.delete()) {
                 return true;
             }
             try {
-                Thread.sleep(500);
+                Thread.sleep(200);
             } catch (InterruptedException ignored) {}
         }
         return false;
     }
 
+    // 删除临时目录
+    private boolean cleanupResourceDirIfComplete(String dir) {
+        File resourceDir = new File(dir,M4S_PATH);
+        // ✅ 没有目录，直接算成功
+        if (!resourceDir.exists() || !resourceDir.isDirectory()) {
+            return true;
+        }
+        File[] files = resourceDir.listFiles();
+        if (files == null || files.length == 0) {
+            return resourceDir.delete(); // 空目录直接删
+        }
+        // ❗ 是否允许删除整个目录
+        boolean safeToDeleteDir = true;
+        for (File f : files) {
+            String name = f.getName();
+            // ❗ 只要有 tmp，说明还有未完成下载
+            if (name.endsWith(".tmp")) {
+                // System.out.println("⏭ 存在未完成下载，跳过目录删除");
+                return false;
+            }
+            // 👉 提取 baseName
+            String baseName = name
+                    .replace("_video.m4s", "")
+                    .replace("_audio.m4s", "")
+                    .replace("_video.m4s.tmp", "")
+                    .replace("_audio.m4s.tmp", "");
+            File mp4 = new File(dir, baseName + ".mp4");
+            // ❗ 只要有一个 mp4 不存在或异常，就不能删目录
+            if (!mp4.exists() || mp4.length() <= 1024 * 100) {
+                safeToDeleteDir = false;
+                break;
+            }
+        }
+        // ✅ 条件全部满足 → 删除整个目录
+        if (safeToDeleteDir) {
+            boolean deleted = deleteDirWithRetry(resourceDir, 3000);
+            if (!deleted) {
+                // System.out.println("⚠️ 临时目录删除失败（可能被占用），请检查自行删除");
+            }
+            return deleted;
+        }
+        return false;
+    }
+    private boolean deleteDirWithRetry(File dir, long timeoutMs) {
+        long start = System.currentTimeMillis();
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (!dir.exists()) {
+                return true;
+            }
+            deleteDir(dir);
+            if (!dir.exists()) {
+                return true;
+            }
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException ignored) {}
+        }
+        return false;
+    }
+    private void deleteDir(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isDirectory()) {
+                    deleteDir(f);
+                } else {
+                    f.delete();
+                }
+            }
+        }
+        dir.delete();
+    }
 }

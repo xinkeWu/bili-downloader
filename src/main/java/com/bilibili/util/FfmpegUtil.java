@@ -6,10 +6,10 @@ package com.bilibili.util;
  * @Date 2026-03-18
  */
 public class FfmpegUtil {
-    public static boolean merge(String dir, String name) throws Exception {
+    public static boolean merge(String dir, String name, String m4sDir) throws Exception {
 
-        String video = dir + "/" + name + "_video.m4s";
-        String audio = dir + "/" + name + "_audio.m4s";
+        String video = m4sDir + "/" + name + "_video.m4s";
+        String audio = m4sDir + "/" + name + "_audio.m4s";
         String output = dir + "/" + name + ".mp4";
 
         ProcessBuilder pb = new ProcessBuilder(
