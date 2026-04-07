@@ -15,15 +15,15 @@ import javax.annotation.Resource;
 public class DownloadController {
     @Resource
     private BiliService biliService;
-    @Resource(name = "downloadExecutor")
-    private ExecutorService executor;
+    @Resource(name = "seriesExecutor")
+    private ExecutorService seriesExecutor;
 
     // 批量下载整个视频集
     @GetMapping("/downloadSeries")
     public String downloadSeries(@RequestParam String input) {
         String bvid = extractBvid(input);
 
-        executor.submit(()->{
+        seriesExecutor.submit(()->{
             try {
                 biliService.downloadSeries(bvid);
             } catch (Exception e) {

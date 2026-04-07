@@ -1,5 +1,7 @@
 package com.bilibili.util;
 
+import java.io.InputStream;
+
 /**
  * @Description FFmpeg 视频合成工具
  * @Author Demo
@@ -20,10 +22,15 @@ public class FfmpegUtil {
                 output
         );
 
-        // FFmpeg 日志输出，建议关闭，如果报错再开启
-//        pb.inheritIO();
+        // 避免 ffmpeg 输出缓冲区写满导致 waitFor() 假死
+        pb.redirectErrorStream(true);
         Process p = pb.start();
-        int code = p.waitFor();
-        return code == 0;
+        try (InputStream in = p.getInputStream()) {
+            byte[] buf = new byte[8192];
+            while (in.read(buf) != -1) {
+                // discard
+            }
+        }
+        return p.waitFor() == 0;
     }
 }

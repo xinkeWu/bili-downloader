@@ -16,9 +16,16 @@ import java.util.concurrent.Executors;
 public class ThreadPoolConfig {
     @Value("${threads.num:3}")
     private int numThreads;
+    @Value("${threads.series:2}")
+    private int seriesThreads;
 
     @Bean
     public ExecutorService downloadExecutor() {
         return Executors.newFixedThreadPool(numThreads);
+    }
+
+    @Bean
+    public ExecutorService seriesExecutor() {
+        return Executors.newFixedThreadPool(seriesThreads);
     }
 }
