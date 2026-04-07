@@ -1,37 +1,135 @@
 # bili-downloader
 
-#### 介绍
-哔哩哔哩视频下载，支持：视频集批量下载 & 高清1080P下载
+哔哩哔哩视频下载工具（Spring Boot），支持**扫码登录**、**解析视频分P列表**、**勾选分P下载**、**断点续传**与**网页进度条**（后端控制台也保留进度条输出）。
 
-#### 软件架构
-软件架构说明
+## 功能特性
+- **网页端操作**：输入链接/BV → 解析分P → 勾选需要的分P → 开始下载
+- **扫码登录**：网页右上角“扫码登录”，登录态保存到 `cookie.txt`
+- **DASH 下载**：拉取音视频 m4s 并使用 ffmpeg 合并为 mp4（`-c copy`，不重编码）
+- **断点续传**：下载使用 `Range` 续传，临时文件为 `*.tmp`
+- **进度展示**：
+  - **前端**：每个分P一条进度条（通过 SSE 推送）
+  - **后端**：控制台进度条日志仍保留
 
+## 运行环境
+- **Java**：JDK 8+（建议 11+）
+- **Maven**：3.6+
+- **ffmpeg**：需要在系统 PATH 中可直接执行 `ffmpeg`
 
-#### 安装教程
+## 快速开始
+### 1）启动服务
+在项目根目录执行：
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+```bash
+mvn -DskipTests spring-boot:run
+```
 
-#### 使用说明
+默认端口 `8080`。
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+### 2）打开网页
+浏览器访问：
+- `http://localhost:8080/`
 
-#### 参与贡献
+### 3）登录（可选但推荐）
+- 右上角点击 **“扫码登录”**
+- 使用 B 站 App 扫码并确认
+- 登录成功后右上角会显示头像/昵称；点击可展开菜单 **“退出”**
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+登录信息会写入项目运行目录下的 `cookie.txt`。
 
+### 4）解析并下载
+- 粘贴 B 站视频链接或 BV 号，点击 **“解析”**
+- 勾选需要下载的分P
+- 点击 **“开始下载”**
 
-#### 特技
+下载完成后会在下载目录生成 mp4 文件。
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+## 配置说明（`src/main/resources/application.yml`）
+- **download.path**：下载输出目录（默认 `D:/data`）
+- **threads.num**：下载并发线程数（用于实际下载/合并）
+- **threads.series**：外层“视频集任务”线程数（避免父子任务同线程池导致停滞）
+- **request.user-agent / request.referer**：请求头伪装
+- **video.prefix**：是否给分P文件名加 `P{index}.` 前缀
+
+## 输出文件结构
+下载会按“视频标题”创建目录，并在其中生成 mp4：
+
+- `<download.path>/<视频标题>/<分P标题>.mp4`
+- 临时资源目录：`<download.path>/<视频标题>/.download-resource/`
+  - `*_video.m4s(.tmp)` / `*_audio.m4s(.tmp)`
+
+## 接口一览
+### 页面
+- `GET /`：静态页面（`src/main/resources/static/index.html`）
+
+### 解析/下载
+- `GET /bili/parseSeries?input=...`：解析标题与分P列表（不触发下载）
+- `POST /bili/downloadSelected`：下载勾选分P（返回 `taskId`）
+- `GET /bili/progress/{taskId}`：SSE 推送进度（`text/event-stream`）
+- `GET /bili/downloadSeries?input=...`：下载全集（旧接口，仍保留）
+
+### 登录
+- `GET /bili/auth/me`：当前登录信息（是否登录、昵称、头像）
+- `POST /bili/auth/login/start`：获取二维码（返回 `key` + `qrDataUrl`）
+- `GET /bili/auth/login/poll?key=...`：轮询登录状态
+- `POST /bili/auth/logout`：退出登录（删除 `cookie.txt`）
+
+## 常见问题
+### 1）下载一开始快，随后卡住/停滞？
+已将“外层任务”和“实际下载任务”拆分到两个线程池（`threads.series` 与 `threads.num`），避免线程池饥饿导致的停滞。若仍慢，通常是网络/风控导致限速，可适当降低并发。
+
+### 2）进度条不动但控制台还在跑？
+网页进度依赖 SSE 推送；浏览器网络波动可能短暂断开（会自动重连）。后端控制台日志可作为真实下载状态参考。
+
+### 3）ffmpeg 找不到？
+请确认命令行执行 `ffmpeg -version` 正常，并将 ffmpeg 添加到 PATH。
+
+## Windows 安装 ffmpeg（推荐方式）
+下面给两种常见方式，任选其一。安装完成后务必执行 `ffmpeg -version` 验证。
+
+### 方式 A：手动下载（通用）
+1. 下载 Windows 版 ffmpeg（建议从 [ffmpeg 官网](https://ffmpeg.org/download.html) 进入，选择 Windows builds）。
+2. 解压到一个固定目录，例如：
+   - `C:\Tools\ffmpeg\`
+3. 确认 `bin` 目录存在：
+   - `C:\Tools\ffmpeg\bin\ffmpeg.exe`
+4. 把 `C:\Tools\ffmpeg\bin` 加到系统 PATH：
+   - 开始菜单搜索 **“环境变量”** → 打开 **“编辑系统环境变量”**
+   - 点击 **“环境变量(N)…”**
+   - 在“系统变量”里找到 `Path` → **编辑**
+   - **新建**：`C:\Tools\ffmpeg\bin`
+   - 一路确定保存
+5. 重新打开一个命令行窗口（很关键），验证：
+
+```powershell
+ffmpeg -version
+```
+
+### 方式 B：用包管理器（更省事）
+#### B1）使用 winget（Windows 10/11 常见）
+
+```powershell
+winget install --id Gyan.FFmpeg -e
+ffmpeg -version
+```
+
+#### B2）使用 Chocolatey（已安装 choco 的情况下）
+
+```powershell
+choco install ffmpeg -y
+ffmpeg -version
+```
+
+#### B3）使用 Scoop（已安装 scoop 的情况下）
+
+```powershell
+scoop install ffmpeg
+ffmpeg -version
+```
+
+### 常见坑
+- **装好了但仍提示找不到**：通常是 PATH 没生效；请关闭并重新打开终端，或重启 IDE/系统。
+- **多个 ffmpeg 冲突**：用 `where ffmpeg`（Windows）确认实际使用的路径，确保是你期望的那一个。
+
+## 免责声明
+本项目仅供学习与个人研究使用，请遵守相关法律法规与平台规则。下载内容的版权归原作者/平台所有。
