@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bili Downloader</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; margin: 0; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+    .card { border: 1px solid rgba(127,127,127,.25); border-radius: 12px; padding: 16px; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input[type="text"] { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); }
+    button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(127,127,127,.12); cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .muted { opacity: .75; font-size: 12px; margin-top: 8px; }
+    .err { color: #c62828; white-space: pre-wrap; }
+    .title { margin: 14px 0 8px; font-weight: 600; }
+    .list { margin-top: 10px; border: 1px solid rgba(127,127,127,.35); border-radius: 12px; overflow: hidden; }
+    .listHead { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: rgba(127,127,127,.08); border-bottom: 1px solid rgba(127,127,127,.25); }
+    .listBody { max-height: 360px; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(127,127,127,.18); vertical-align: top; }
+    th { font-size: 12px; opacity: .8; }
+    td small { opacity: .7; }
+    .prog { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
+    progress { width: 220px; height: 10px; }
+    .pval { font-size: 12px; opacity: .85; min-width: 26px; text-align: right; }
+    .hidden { display: none !important; }
+    .actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>B 站视频集解析 / 下载</h1>
+
+      <div class="row">
+        <input id="input" type="text" placeholder="粘贴 B 站视频链接或 BV 号（例如：BV1... 或 https://www.bilibili.com/video/BV...）" />
+        <button id="btnParse">解析</button>
+        <button id="btnDownload" disabled>开始下载</button>
+      </div>
+
+      <div class="muted">
+        说明：
+        先粘贴链接/BV 并点击“解析”，系统会列出所有分P；
+        勾选你想下载的分P后点击“开始下载”，任务会在后台下载并合并成 mp4；
+        点击下载后页面才会显示对应分P的进度条（未勾选的分P不会显示进度）。
+      </div>
+
+      <div class="title" id="seriesTitle" style="display:none;"></div>
+      <div class="list" id="listWrap" style="display:none;">
+        <div class="listHead">
+          <label><input type="checkbox" id="chkAll" /> 全选</label>
+          <span class="muted" id="selInfo"></span>
+        </div>
+        <div class="listBody">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:64px;">选择</th>
+                <th style="width:72px;">分P</th>
+                <th>标题</th>
+                <th style="width:280px;"></th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btnClear">清空</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const input = $("input");
+    const btnParse = $("btnParse");
+    const btnDownload = $("btnDownload");
+    const btnClear = $("btnClear");
+    const seriesTitle = $("seriesTitle");
+    const listWrap = $("listWrap");
+    const tbody = $("tbody");
+    const chkAll = $("chkAll");
+    const selInfo = $("selInfo");
+
+    let lastInput = "";
+    let lastBvid = "";
+    let lastPages = [];
+    let es = null;
+    const progressByCid = new Map();
+    let activeDownloadCids = new Set();
+
+    function showError(text) {
+      console.error(text);
+      alert(text);
+    }
+
+    function updateSelInfo() {
+      const boxes = Array.from(document.querySelectorAll('input[name="pchk"]'));
+      const checked = boxes.filter(b => b.checked).length;
+      selInfo.textContent = `已选择 ${checked}/${boxes.length}`;
+      btnDownload.disabled = checked === 0;
+      chkAll.checked = boxes.length > 0 && checked === boxes.length;
+      chkAll.indeterminate = checked > 0 && checked < boxes.length;
+      // 进度条只显示“本次点击下载的那批 cid”
+      for (const b of boxes) {
+        const cid = b.dataset.cid;
+        const cell = document.getElementById(`pcell_${cid}`);
+        if (!cell) continue;
+        cell.classList.toggle("hidden", !activeDownloadCids.has(Number(cid)));
+      }
+    }
+
+    function renderList(pages) {
+      lastPages = pages || [];
+      tbody.innerHTML = "";
+      progressByCid.clear();
+      activeDownloadCids = new Set();
+      for (const p of lastPages) {
+        const tr = document.createElement("tr");
+        const cid = Number(p.cid);
+        progressByCid.set(cid, { percent: 0, status: "idle" });
+        tr.innerHTML = `
+          <td><input type="checkbox" name="pchk" data-cid="${p.cid}" checked /></td>
+          <td>P${p.index}</td>
+          <td>${escapeHtml(p.part || "")}</td>
+          <td>
+            <div class="prog hidden" id="pcell_${p.cid}">
+              <progress id="prg_${p.cid}" max="100" value="0"></progress>
+              <span class="pval" id="pval_${p.cid}">0%</span>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+      listWrap.style.display = "block";
+      updateSelInfo();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    async function parseSeries() {
+      const v = input.value.trim();
+      if (!v) return;
+
+      btnParse.disabled = true;
+      btnDownload.disabled = true;
+      listWrap.style.display = "none";
+      tbody.innerHTML = "";
+      selInfo.textContent = "";
+      chkAll.checked = false;
+      chkAll.indeterminate = false;
+      stopSse();
+
+      try {
+        const res = await fetch(`/bili/parseSeries?input=${encodeURIComponent(v)}`, { method: "GET" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        lastInput = v;
+        lastBvid = data.bvid || "";
+
+        const title = data.title || "(未获取到标题)";
+        seriesTitle.style.display = "block";
+        seriesTitle.textContent = `标题：${title}（共 ${data.pages?.length || 0} P）`;
+
+        renderList(data.pages || []);
+      } catch (e) {
+        showError(`解析失败：${e.message}\n（可能是 cookie 过期/风控/链接不正确）`);
+      } finally {
+        btnParse.disabled = false;
+      }
+    }
+
+    function stopSse() {
+      if (es) {
+        try { es.close(); } catch (_) {}
+        es = null;
+      }
+    }
+
+    function updateProgress(cid, percent, status) {
+      const prg = document.getElementById(`prg_${cid}`);
+      const pval = document.getElementById(`pval_${cid}`);
+      if (!prg || !pval) return;
+      const p = Math.max(0, Math.min(100, Number(percent) || 0));
+      prg.value = p;
+      pval.textContent = (status === "done" || p >= 100) ? "✅" : `${p}%`;
+      if (status === "error") {
+        pval.classList.add("err");
+      } else {
+        pval.classList.remove("err");
+      }
+    }
+
+    async function startDownload() {
+      const v = input.value.trim();
+      if (!v) return;
+      btnDownload.disabled = true;
+      try {
+        const selected = Array.from(document.querySelectorAll('input[name="pchk"]:checked'))
+          .map(b => Number(b.dataset.cid))
+          .filter(n => Number.isFinite(n));
+
+        if (selected.length === 0) {
+          showError("请先勾选至少 1 个分P。");
+          return;
+        }
+
+        // 只有点击下载后，才把“本次选择的 cid”设为可见进度条
+        activeDownloadCids = new Set(selected);
+        for (const cid of selected) {
+          const cell = document.getElementById(`pcell_${cid}`);
+          if (cell) cell.classList.remove("hidden");
+          updateProgress(cid, 0, "downloading");
+        }
+        // 其它 cid 一律隐藏（即使之后你再勾选，也不会显示，直到再次点击下载）
+        updateSelInfo();
+
+        const res = await fetch(`/bili/downloadSelected`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: v, cids: selected })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const taskId = data.taskId;
+        if (!taskId) throw new Error("服务端未返回 taskId");
+
+        // 订阅 SSE 更新进度条
+        stopSse();
+        es = new EventSource(`/bili/progress/${encodeURIComponent(taskId)}`);
+        es.addEventListener("progress", (evt) => {
+          try {
+            const ev = JSON.parse(evt.data);
+            updateProgress(ev.cid, ev.percent, ev.status);
+          } catch (e) {
+            // ignore
+          }
+        });
+        es.onerror = () => {
+          // 网络波动时浏览器会自动重连；这里只做静默
+        };
+      } catch (e) {
+        showError(`提交失败：${e.message}`);
+      } finally {
+        updateSelInfo();
+      }
+    }
+
+    btnParse.addEventListener("click", parseSeries);
+    btnDownload.addEventListener("click", startDownload);
+    // 分P 勾选状态变化：实时刷新按钮/全选/进度条显示
+    tbody.addEventListener("change", (e) => {
+      if (e.target && e.target.name === "pchk") updateSelInfo();
+    });
+    chkAll.addEventListener("change", () => {
+      const boxes = Array.from(document.querySelectorAll('input[name="pchk"]'));
+      for (const b of boxes) b.checked = chkAll.checked;
+      updateSelInfo();
+    });
+    btnClear.addEventListener("click", () => {
+      input.value = "";
+      lastInput = "";
+      lastBvid = "";
+      lastPages = [];
+      seriesTitle.style.display = "none";
+      seriesTitle.textContent = "";
+      btnDownload.disabled = true;
+      listWrap.style.display = "none";
+      tbody.innerHTML = "";
+      selInfo.textContent = "";
+      chkAll.checked = false;
+      chkAll.indeterminate = false;
+      activeDownloadCids = new Set();
+      stopSse();
+      input.focus();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") parseSeries();
+    });
+  </script>
+</body>
+</html>
+

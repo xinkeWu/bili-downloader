@@ -23,6 +23,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import com.bilibili.web.dto.SeriesParseResult;
+import com.bilibili.web.progress.ProgressEvent;
+import com.bilibili.web.progress.ProgressHub;
 
 /**
  * @Description 哔哩哔哩视频下载核心代码
@@ -45,6 +48,8 @@ public class BiliServiceImpl implements BiliService {
     private OkHttpClient client;
     @Resource(name = "downloadExecutor")
     private ExecutorService executor;
+    @Resource
+    private ProgressHub progressHub;
 
     private final ObjectMapper mapper = new ObjectMapper();
     // m4s 文件所在目录
@@ -104,7 +109,6 @@ public class BiliServiceImpl implements BiliService {
 
                 int code = json.get("code").asInt();
                 boolean isLogin = data.get("isLogin").asBoolean();
-                String uname = data.get("uname").asText();
 
                 if (isLogin && code == 0) {
                     return true;
@@ -156,7 +160,8 @@ public class BiliServiceImpl implements BiliService {
             // ✅ 每个文件一个线程任务
             futures.add(executor.submit(() -> {
                 try {
-                    downloadSingle(bvid, cid, videoDir, partName, m4sDir);
+                    // 不带任务ID的下载仍然只输出控制台进度条
+                    downloadSingle(null, bvid, cid, videoDir, partName, m4sDir);
                 } catch (Exception e) {
                     if (!mp4.exists() && mp4.length() < 1024 * 100) {
                         System.err.println("\r❗ 下载失败: " + partName);
@@ -183,6 +188,108 @@ public class BiliServiceImpl implements BiliService {
             System.out.println("🎉 整个视频集下载完成！");
         } else {
             System.out.println("⚠️ 视频下载存在异常，请重试！");
+        }
+    }
+
+    @Override
+    public SeriesParseResult parseSeries(String bvid) throws Exception {
+        JsonNode view = getView(bvid);
+        String title = view.get("data").get("title").asText();
+        JsonNode pages = view.get("data").get("pages");
+
+        List<SeriesParseResult.Page> list = new ArrayList<>();
+        int index = 1;
+        for (JsonNode page : pages) {
+            long cid = page.get("cid").asLong();
+            String part = page.get("part").asText();
+            list.add(new SeriesParseResult.Page(index, cid, part));
+            index++;
+        }
+        return new SeriesParseResult(bvid, title, list);
+    }
+
+    @Override
+    public void downloadSelected(String taskId, String bvid, List<Long> cids) throws Exception {
+        if (cids == null || cids.isEmpty()) {
+            throw new RuntimeException("未选择任何分P");
+        }
+
+        Set<Long> cidSet = new HashSet<>(cids);
+
+        JsonNode view = getView(bvid);
+        String title = view.get("data").get("title").asText();
+
+        String videoDir = downloadPath + "/" + sanitize(title);
+        String m4sDir = downloadPath + "/" + sanitize(title) + "/" + M4S_PATH;
+        File dirFile = new File(videoDir);
+        if (!dirFile.exists()) {
+            boolean ok = dirFile.mkdirs();
+            if (!ok) {
+                throw new RuntimeException("目录创建失败: " + videoDir);
+            }
+        }
+
+        JsonNode pages = view.get("data").get("pages");
+        List<Future<?>> futures = new ArrayList<>();
+        int index = 1;
+        for (JsonNode page : pages) {
+            long cid = page.get("cid").asLong();
+            String part = page.get("part").asText();
+
+            boolean selected = cidSet.contains(cid);
+            String partName = prefix ? ("P" + index + "." + sanitize(part)) : sanitize(part);
+            index++;
+
+            if (!selected) {
+                continue;
+            }
+
+            if (taskId != null) {
+                progressHub.publish(new ProgressEvent(taskId, cid, 0, "downloading", null));
+            }
+
+            String mp4Path = videoDir + "/" + partName + ".mp4";
+            File mp4 = new File(mp4Path);
+            if (mp4.exists() && mp4.length() > 1024 * 100) {
+                System.out.println(" ✅ 下载完成: " + partName);
+                deleteTempFiles(m4sDir, partName);
+                if (taskId != null) {
+                    progressHub.publish(new ProgressEvent(taskId, cid, 100, "done", "已存在，跳过"));
+                }
+                continue;
+            }
+
+            futures.add(executor.submit(() -> {
+                try {
+                    downloadSingle(taskId, bvid, cid, videoDir, partName, m4sDir);
+                    if (taskId != null) {
+                        progressHub.publish(new ProgressEvent(taskId, cid, 100, "done", null));
+                    }
+                } catch (Exception e) {
+                    if (!mp4.exists() && mp4.length() < 1024 * 100) {
+                        System.err.println("\r❗ 下载失败: " + partName);
+                    }
+                    if (taskId != null) {
+                        progressHub.publish(new ProgressEvent(taskId, cid, 0, "error", e.getMessage()));
+                    }
+                }
+            }));
+        }
+
+        for (Future<?> f : futures) {
+            try {
+                f.get(5, TimeUnit.MINUTES);
+            } catch (TimeoutException e) {
+                f.cancel(true);
+            }
+        }
+
+        boolean ok1 = cleanupResidualFiles(videoDir);
+        boolean ok2 = cleanupResourceDirIfComplete(videoDir);
+        if (ok1 && ok2) {
+            System.out.println("🎉 勾选分P下载完成！");
+        } else {
+            System.out.println("⚠️ 勾选分P下载存在异常，请重试！");
         }
     }
 
@@ -219,7 +326,6 @@ public class BiliServiceImpl implements BiliService {
                             System.out.println("⚠️ Cookie可能失效，重新登录...");
                             // 自动刷新
                             loginByQr();
-                            cookie = this.cookie;
                             return getView(bvid); // 重试一次
                         } else {
                             throw new RuntimeException("接口异常: " + code);
@@ -234,7 +340,7 @@ public class BiliServiceImpl implements BiliService {
         throw new RuntimeException("获取视频信息失败");
     }
 
-    private void downloadSingle(String bvid, long cid, String dir, String name, String m4sDir) throws Exception {
+    private void downloadSingle(String taskId, String bvid, long cid, String dir, String name, String m4sDir) throws Exception {
         String url = "https://api.bilibili.com/x/player/playurl"
                 + "?bvid=" + bvid
                 + "&cid=" + cid
@@ -293,14 +399,19 @@ public class BiliServiceImpl implements BiliService {
             String audioPath = m4sDir + "/" + name + "_audio.m4s";
 
             // 👉 下载视频和音频，进度条合并
-            downloadVideoAndAudioCombined(videoUrl, audioUrl, videoPath, audioPath, name, qualityMsg);
+            downloadVideoAndAudioCombined(taskId, cid, videoUrl, audioUrl, videoPath, audioPath, name, qualityMsg);
 
             // 合并
+            if (taskId != null) {
+                progressHub.publish(new ProgressEvent(taskId, cid, 99, "merging", null));
+            }
             FfmpegUtil.merge(dir, name , m4sDir);
         }
     }
 
-    private void downloadVideoAndAudioCombined(String videoUrl,
+    private void downloadVideoAndAudioCombined(String taskId,
+                                               long cid,
+                                               String videoUrl,
                                                String audioUrl,
                                                String videoPath,
                                                String audioPath,
@@ -315,10 +426,10 @@ public class BiliServiceImpl implements BiliService {
         long downloaded = 0;
 
         // 视频
-        downloaded += downloadWithProgress(videoUrl, videoPath, downloaded, totalBytes, name);
+        downloaded += downloadWithProgress(taskId, cid, videoUrl, videoPath, downloaded, totalBytes, name);
 
         // 音频
-        downloaded += downloadWithProgress(audioUrl, audioPath, downloaded, totalBytes, name);
+        downloaded += downloadWithProgress(taskId, cid, audioUrl, audioPath, downloaded, totalBytes, name);
 
         // 👉 重命名 tmp → 正式文件
         renameTmp(videoPath);
@@ -346,7 +457,9 @@ public class BiliServiceImpl implements BiliService {
     }
 
     // 下载
-    private long downloadWithProgress(String url,
+    private long downloadWithProgress(String taskId,
+                                      long cid,
+                                      String url,
                                       String filePath,
                                       long downloadedSoFar,
                                       long totalBytes,
@@ -410,6 +523,9 @@ public class BiliServiceImpl implements BiliService {
 
                                 if (progress != lastProgress) {
                                     lastProgress = progress;
+                                    if (taskId != null) {
+                                        progressHub.publish(new ProgressEvent(taskId, cid, progress, "downloading", null));
+                                    }
 
                                     int barLength = 50;
                                     int filledLength = progress * barLength / 100;
