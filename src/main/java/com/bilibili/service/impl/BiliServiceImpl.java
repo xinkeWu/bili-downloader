@@ -57,13 +57,18 @@ public class BiliServiceImpl implements BiliService {
 
     // 👉 Cookie（核心）
     private String cookie;
+
+    public synchronized void updateCookie(String cookie) {
+        this.cookie = cookie;
+    }
     @PostConstruct
     public void init() throws Exception {
-        if (!Files.exists(Paths.get("cookie.txt"))) {
-            System.out.println("未检测到Cookie，开始扫码登录...");
-            loginByQr();
+        // cookie.txt 不存在时不自动扫码登录，交给前端“扫码登录”按钮触发
+        if (Files.exists(Paths.get("cookie.txt"))) {
+            this.cookie = getCookie();
+        } else {
+            this.cookie = "";
         }
-        this.cookie = getCookie();
     }
 
     // 获取 cookie

@@ -9,7 +9,17 @@
     body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; margin: 0; }
     .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
     .card { border: 1px solid rgba(127,127,127,.25); border-radius: 12px; padding: 16px; }
-    h1 { font-size: 18px; margin: 0 0 12px; }
+    h1 { font-size: 18px; margin: 0; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-bottom: 12px; }
+    .auth { position:relative; display:flex; align-items:center; gap: 10px; }
+    .userBox { display:flex; align-items:center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
+    .userBox:hover { border-color: rgba(127,127,127,.45); background: rgba(127,127,127,.10); }
+    .avatar { width: 24px; height: 24px; border-radius: 999px; border: 1px solid rgba(127,127,127,.35); object-fit: cover; background:#111; }
+    .uname { font-size: 12px; opacity: .85; max-width: 140px; overflow:hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .userArrow { font-size: 10px; opacity:.7; }
+    .userMenu { position:absolute; right:0; top: 37px; min-width: 88px; border-radius: 10px; border:1px solid rgba(127,127,127,.3); background: rgba(24,24,24,.98); box-shadow:0 10px 30px rgba(0,0,0,.55); overflow:hidden; z-index:20; }
+    .userMenuItem { width:100%; text-align:center; padding:6px 10px; font-size:12px; cursor:pointer; background: transparent; border: 0; color: inherit; }
+    .userMenuItem:hover { background: rgba(127,127,127,.18); }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
     input[type="text"] { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); }
     button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(127,127,127,.12); cursor: pointer; }
@@ -29,12 +39,34 @@
     .pval { font-size: 12px; opacity: .85; min-width: 26px; text-align: right; }
     .hidden { display: none !important; }
     .actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding: 18px; }
+    .modal { width: min(520px, 100%); border: 1px solid rgba(127,127,127,.25); border-radius: 14px; background: rgba(24,24,24,.98); padding: 14px; }
+    .modalHead { display:flex; align-items:center; justify-content:space-between; gap: 10px; }
+    .modalTitle { font-weight: 600; }
+    .qrWrap { display:flex; gap: 14px; align-items:center; justify-content:center; margin-top: 12px; flex-wrap: wrap; padding-left: 24px; }
+    .qrImg { width: 220px; height: 220px; border-radius: 12px; border: 1px solid rgba(127,127,127,.35); background: #fff; }
+    .qrText { font-size: 12px; opacity: .85; line-height: 1.6; }
+    .qrStatus { margin-top: 10px; font-size: 12px; opacity: .85; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>B 站视频集解析 / 下载</h1>
+      <div class="topbar">
+        <h1>B 站视频集解析 / 下载</h1>
+        <div class="auth">
+          <button id="btnLogin">扫码登录</button>
+          <div id="userBox" class="userBox hidden">
+            <img id="avatar" class="avatar" alt="avatar" referrerpolicy="no-referrer" />
+            <span id="uname" class="uname"></span>
+            <span class="userArrow">▾</span>
+            <div id="userMenu" class="userMenu hidden">
+              <button id="btnLogout" type="button" class="userMenuItem">退出</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div class="row">
         <input id="input" type="text" placeholder="粘贴 B 站视频链接或 BV 号（例如：BV1... 或 https://www.bilibili.com/video/BV...）" />
@@ -82,6 +114,12 @@
     const btnParse = $("btnParse");
     const btnDownload = $("btnDownload");
     const btnClear = $("btnClear");
+    const btnLogin = $("btnLogin");
+    const btnLogout = $("btnLogout");
+    const userBox = $("userBox");
+    const userMenu = $("userMenu");
+    const avatar = $("avatar");
+    const uname = $("uname");
     const seriesTitle = $("seriesTitle");
     const listWrap = $("listWrap");
     const tbody = $("tbody");
@@ -94,10 +132,104 @@
     let es = null;
     const progressByCid = new Map();
     let activeDownloadCids = new Set();
+    let pollTimer = null;
+    let menuOpen = false;
 
     function showError(text) {
       console.error(text);
       alert(text);
+    }
+
+    function setAuth(user) {
+      const logged = user && user.login;
+      btnLogin.classList.toggle("hidden", !!logged);
+      userBox.classList.toggle("hidden", !logged);
+      if (!logged) {
+        closeUserMenu();
+      }
+      if (logged) {
+        avatar.src = user.face || "";
+        avatar.classList.remove("hidden");
+        uname.textContent = user.uname || "";
+      } else {
+        avatar.src = "";
+        uname.textContent = "";
+      }
+    }
+
+    async function refreshMe() {
+      try {
+        const res = await fetch(`/bili/auth/me`, { method: "GET" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const user = await res.json();
+        setAuth(user);
+      } catch (e) {
+        setAuth({ login: false });
+      }
+    }
+
+    function stopPoll() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function openLoginModal(qrDataUrl, key) {
+      closeLoginModal();
+
+      const mask = document.createElement("div");
+      mask.id = "loginMask";
+      mask.className = "modalMask";
+      mask.innerHTML = `
+        <div class="modal">
+          <div class="modalHead">
+            <div class="modalTitle">扫码登录</div>
+            <button id="btnCloseLogin">关闭</button>
+          </div>
+          <div class="qrWrap">
+            <img class="qrImg" id="qrImg" alt="qr" />
+            <div class="qrText">
+              1）打开 B 站 App<br/>
+              2）扫一扫二维码并确认登录<br/>
+              3）登录成功后将自动显示头像<br/>
+              <div class="qrStatus" id="qrStatus">状态：等待扫码</div>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(mask);
+      $("qrImg").src = qrDataUrl;
+
+      $("btnCloseLogin").addEventListener("click", closeLoginModal);
+      mask.addEventListener("click", (e) => { if (e.target === mask) closeLoginModal(); });
+
+      stopPoll();
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/bili/auth/login/poll?key=${encodeURIComponent(key)}`, { method: "GET" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const s = $("qrStatus");
+          if (s) s.textContent = `状态：${data.message || data.code}`;
+
+          if (data.login) {
+            stopPoll();
+            await refreshMe();
+            closeLoginModal();
+          } else if (data.code === 86038) {
+            stopPoll();
+          }
+        } catch (e) {
+          // 网络波动静默重试
+        }
+      }, 1000);
+    }
+
+    function closeLoginModal() {
+      stopPoll();
+      const mask = document.getElementById("loginMask");
+      if (mask) mask.remove();
     }
 
     function updateSelInfo() {
@@ -288,6 +420,49 @@
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") parseSeries();
     });
+
+    btnLogin.addEventListener("click", async () => {
+      try {
+        const res = await fetch(`/bili/auth/login/start`, { method: "POST" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        openLoginModal(data.qrDataUrl, data.key);
+      } catch (e) {
+        showError(`获取二维码失败：${e.message}`);
+      }
+    });
+
+    btnLogout.addEventListener("click", async () => {
+      try {
+        await fetch(`/bili/auth/logout`, { method: "POST" });
+      } catch (e) {
+        // ignore
+      } finally {
+        await refreshMe();
+        closeUserMenu();
+      }
+    });
+
+    function closeUserMenu() {
+      menuOpen = false;
+      userMenu.classList.add("hidden");
+    }
+
+    // 鼠标移入/移出 userBox 来展开/收起
+    userBox.addEventListener("mouseenter", () => {
+      menuOpen = true;
+      userMenu.classList.remove("hidden");
+    });
+    userBox.addEventListener("mouseleave", () => {
+      closeUserMenu();
+    });
+
+    avatar.addEventListener("error", () => {
+      avatar.classList.add("hidden");
+    });
+
+    // 初始化登录态
+    refreshMe();
   </script>
 </body>
 </html>
