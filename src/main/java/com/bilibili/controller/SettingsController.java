@@ -7,7 +7,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.annotation.Resource;
-
+/**
+ * @Description 下载配置
+ * @Author Demo
+ * @Date 2026-03-18
+ */
 @RestController
 @RequestMapping("/settings")
 public class SettingsController {

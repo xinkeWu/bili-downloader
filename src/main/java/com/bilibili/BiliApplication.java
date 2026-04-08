@@ -2,9 +2,10 @@ package com.bilibili;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-
 /**
- *  一键启动器
+ * @Description 一键启动器
+ * @Author Demo
+ * @Date 2026-03-18
  */
 @SpringBootApplication
 public class BiliApplication {

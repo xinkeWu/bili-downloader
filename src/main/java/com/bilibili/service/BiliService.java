@@ -6,6 +6,9 @@ package com.bilibili.service;
  * @Date 2026-03-18
  */
 public interface BiliService {
+    /**
+     * 多线程下载
+     */
     void downloadSeries(String bvid) throws Exception;
 
     /**

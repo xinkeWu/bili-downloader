@@ -7,7 +7,11 @@ import com.bilibili.web.dto.UserInfo;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
-
+/**
+ * @Description 认证
+ * @Author Demo
+ * @Date 2026-03-18
+ */
 @RestController
 @RequestMapping("/auth")
 public class AuthController {

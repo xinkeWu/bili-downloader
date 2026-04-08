@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
-
 /**
  * @Description OkHttp 配置
  * @Author Demo
