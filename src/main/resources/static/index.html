@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Bili Downloader</title>
+  <link rel="icon" type="image/x-ico" href="./favicon.png"/>
   <style>
     :root { color-scheme: light dark; }
     body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; margin: 0; }
@@ -12,6 +13,39 @@
     h1 { font-size: 18px; margin: 0; }
     .topbar { display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-bottom: 12px; }
     .auth { position:relative; display:flex; align-items:center; gap: 10px; }
+    @keyframes gear-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    /* 仅齿轮图标，无按钮底/边框 */
+    .btnIcon {
+      appearance: none;
+      -webkit-appearance: none;
+      width: auto;
+      min-width: auto;
+      height: auto;
+      padding: 4px;
+      margin: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      font-size: 20px;
+      line-height: 1;
+      color: rgba(255,255,255,.75);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transform-origin: center center;
+    }
+    .btnIcon:hover,
+    .btnIcon:focus-visible {
+      color: rgba(255,255,255,.95);
+      animation: gear-spin 0.5s ease-out 1;
+    }
+    .btnIcon:focus { outline: none; }
+    .btnIcon:focus-visible { outline: 2px solid rgba(127,127,127,.6); outline-offset: 2px; border-radius: 4px; }
     .userBox { display:flex; align-items:center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
     .userBox:hover { border-color: rgba(127,127,127,.45); background: rgba(127,127,127,.10); }
     .avatar { width: 24px; height: 24px; border-radius: 999px; border: 1px solid rgba(127,127,127,.35); object-fit: cover; background:#111; }
@@ -38,7 +72,8 @@
     progress { width: 220px; height: 10px; }
     .pval { font-size: 12px; opacity: .85; min-width: 26px; text-align: right; }
     .hidden { display: none !important; }
-    .actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .actions { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .footerInfo { font-size: 12px; opacity: .78; text-align: right; line-height: 1.55; color: rgba(255,255,255,.75); white-space: nowrap; }
 
     .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding: 18px; }
     .modal { width: min(520px, 100%); border: 1px solid rgba(127,127,127,.25); border-radius: 14px; background: rgba(24,24,24,.98); padding: 14px; }
@@ -48,6 +83,10 @@
     .qrImg { width: 220px; height: 220px; border-radius: 12px; border: 1px solid rgba(127,127,127,.35); background: #fff; }
     .qrText { font-size: 12px; opacity: .85; line-height: 1.6; }
     .qrStatus { margin-top: 10px; font-size: 12px; opacity: .85; }
+    .settingsRow { margin-top: 12px; }
+    .settingsRow label { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
+    .settingsRow input[type="text"] { width: 100%; box-sizing: border-box; }
+    .settingsHint { font-size: 11px; opacity: .65; margin-top: 8px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -56,6 +95,7 @@
       <div class="topbar">
         <h1>B 站视频集解析 / 下载</h1>
         <div class="auth">
+          <button type="button" id="btnSettings" class="btnIcon" title="下载目录设置">⚙</button>
           <button id="btnLogin">扫码登录</button>
           <div id="userBox" class="userBox hidden">
             <img id="avatar" class="avatar" alt="avatar" referrerpolicy="no-referrer" />
@@ -76,9 +116,8 @@
 
       <div class="muted">
         说明：
-        先粘贴链接/BV 并点击“解析”，系统会列出所有分P；
-        勾选你想下载的分P后点击“开始下载”，任务会在后台下载并合并成 mp4；
-        点击下载后页面才会显示对应分P的进度条（未勾选的分P不会显示进度）。
+        先粘贴链接/BV 并点击“解析”，系统会列出整个视频集；
+        勾选要下载的视频后点击“开始下载”，任务会提交并下载到本地。
       </div>
 
       <div class="title" id="seriesTitle" style="display:none;"></div>
@@ -92,7 +131,7 @@
             <thead>
               <tr>
                 <th style="width:64px;">选择</th>
-                <th style="width:72px;">分P</th>
+                <th style="width:72px;">P号</th>
                 <th>标题</th>
                 <th style="width:280px;"></th>
               </tr>
@@ -104,6 +143,7 @@
 
       <div class="actions">
         <button id="btnClear">清空</button>
+        <div class="footerInfo">作者：Demo　QQ：860417379</div>
       </div>
     </div>
   </div>
@@ -114,6 +154,7 @@
     const btnParse = $("btnParse");
     const btnDownload = $("btnDownload");
     const btnClear = $("btnClear");
+    const btnSettings = $("btnSettings");
     const btnLogin = $("btnLogin");
     const btnLogout = $("btnLogout");
     const userBox = $("userBox");
@@ -420,6 +461,68 @@
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") parseSeries();
     });
+
+    function closeSettingsModal() {
+      const m = document.getElementById("settingsMask");
+      if (m) m.remove();
+    }
+
+    async function openSettingsModal() {
+      closeSettingsModal();
+      const mask = document.createElement("div");
+      mask.id = "settingsMask";
+      mask.className = "modalMask";
+      mask.innerHTML = `
+        <div class="modal">
+          <div class="modalHead">
+            <div class="modalTitle">下载目录</div>
+            <button type="button" id="btnCloseSettings">关闭</button>
+          </div>
+          <div class="settingsRow">
+            <label for="settingDownloadPath">保存路径（本地目录地址）</label>
+            <input type="text" id="settingDownloadPath" placeholder="例如 D:/data" />
+          </div>
+          <div class="settingsRow" style="display:flex; gap:8px; margin-top:14px;">
+            <button type="button" id="btnSaveSettings">保存</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(mask);
+      $("btnCloseSettings").addEventListener("click", closeSettingsModal);
+      mask.addEventListener("click", (e) => { if (e.target === mask) closeSettingsModal(); });
+      try {
+        const res = await fetch(`/bili/settings/download-path`, { method: "GET" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        $("settingDownloadPath").value = data.path || "";
+      } catch (e) {
+        $("settingDownloadPath").value = "";
+        showError(`读取下载目录失败：${e.message}`);
+      }
+      $("btnSaveSettings").addEventListener("click", async () => {
+        const path = ($("settingDownloadPath").value || "").trim();
+        if (!path) {
+          showError("请填写下载目录路径。");
+          return;
+        }
+        try {
+          const res = await fetch(`/bili/settings/download-path`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path })
+          });
+          if (!res.ok) {
+            const t = await res.text();
+            throw new Error(t || `HTTP ${res.status}`);
+          }
+          closeSettingsModal();
+        } catch (e) {
+          showError(`保存失败：${e.message}`);
+        }
+      });
+    }
+
+    btnSettings.addEventListener("click", () => { openSettingsModal(); });
 
     btnLogin.addEventListener("click", async () => {
       try {

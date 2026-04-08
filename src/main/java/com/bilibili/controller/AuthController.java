@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import javax.annotation.Resource;
 
 @RestController
-@RequestMapping("/bili/auth")
+@RequestMapping("/auth")
 public class AuthController {
 
     @Resource

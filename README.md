@@ -28,7 +28,7 @@ mvn -DskipTests spring-boot:run
 
 ### 2）打开网页
 浏览器访问：
-- `http://localhost:8080/`
+- `http://localhost:8080/bili/`（`server.servlet.context-path` 为 `/bili`）
 
 ### 3）登录（可选但推荐）
 - 右上角点击 **“扫码登录”**
@@ -46,6 +46,7 @@ mvn -DskipTests spring-boot:run
 
 ## 配置说明（`src/main/resources/application.yml`）
 - **download.path**：下载输出目录（默认 `D:/data`）
+- **页面内修改**：首页右上角 **⚙** 可修改下载目录；保存后写入运行目录下的 `download-path.properties`，优先级高于 `application.yml`，重启后仍生效。
 - **threads.num**：下载并发线程数（用于实际下载/合并）
 - **threads.series**：外层“视频集任务”线程数（避免父子任务同线程池导致停滞）
 - **request.user-agent / request.referer**：请求头伪装
@@ -67,6 +68,10 @@ mvn -DskipTests spring-boot:run
 - `POST /bili/downloadSelected`：下载勾选分P（返回 `taskId`）
 - `GET /bili/progress/{taskId}`：SSE 推送进度（`text/event-stream`）
 - `GET /bili/downloadSeries?input=...`：下载全集（旧接口，仍保留）
+
+### 设置
+- `GET /bili/settings/download-path`：当前下载目录
+- `POST /bili/settings/download-path`：保存下载目录（JSON：`{"path":"D:/data"}`）
 
 ### 登录
 - `GET /bili/auth/me`：当前登录信息（是否登录、昵称、头像）

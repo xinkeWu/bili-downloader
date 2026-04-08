@@ -37,3 +37,4 @@ build/
 .idea/
 qrcode.png
 cookie.txt
+download-path.properties

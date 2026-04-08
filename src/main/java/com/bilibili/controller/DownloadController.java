@@ -17,7 +17,6 @@ import java.util.concurrent.ExecutorService;
  * @Date 2026-03-18
  */
 @RestController
-@RequestMapping("/bili")
 public class DownloadController {
     @Resource
     private BiliService biliService;

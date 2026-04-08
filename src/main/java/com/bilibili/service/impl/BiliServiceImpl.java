@@ -1,6 +1,7 @@
 package com.bilibili.service.impl;
 
 import com.bilibili.service.BiliService;
+import com.bilibili.service.DownloadPathService;
 import com.bilibili.util.FfmpegUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,8 +36,8 @@ import com.bilibili.web.progress.ProgressHub;
 @Service
 public class BiliServiceImpl implements BiliService {
 
-    @Value("${download.path}")
-    private String downloadPath;
+    @Resource
+    private DownloadPathService downloadPathService;
     @Value("${request.user-agent}")
     private String userAgent;
     @Value("${request.referer}")
@@ -132,8 +133,9 @@ public class BiliServiceImpl implements BiliService {
         String title = view.get("data").get("title").asText();
 
         // 视频主目录
-        String videoDir = downloadPath + "/" + sanitize(title);
-        String m4sDir = downloadPath + "/" + sanitize(title) + "/" + M4S_PATH;
+        String base = downloadPathService.getPath();
+        String videoDir = base + "/" + sanitize(title);
+        String m4sDir = base + "/" + sanitize(title) + "/" + M4S_PATH;
         File dirFile = new File(videoDir);
         // 不存在 → 创建
         if (!dirFile.exists()) {
@@ -224,8 +226,9 @@ public class BiliServiceImpl implements BiliService {
         JsonNode view = getView(bvid);
         String title = view.get("data").get("title").asText();
 
-        String videoDir = downloadPath + "/" + sanitize(title);
-        String m4sDir = downloadPath + "/" + sanitize(title) + "/" + M4S_PATH;
+        String base = downloadPathService.getPath();
+        String videoDir = base + "/" + sanitize(title);
+        String m4sDir = base + "/" + sanitize(title) + "/" + M4S_PATH;
         File dirFile = new File(videoDir);
         if (!dirFile.exists()) {
             boolean ok = dirFile.mkdirs();
