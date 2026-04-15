@@ -19,5 +19,5 @@ public interface BiliService {
     /**
      * 下载指定分P（通过 cid 列表选择）。
      */
-    void downloadSelected(String taskId, String bvid, java.util.List<Long> cids) throws Exception;
+    void downloadSelected(String taskId, String bvid, java.util.List<Long> cids, boolean resumeMode) throws Exception;
 }

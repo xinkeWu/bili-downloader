@@ -38,4 +38,4 @@ build/
 qrcode.png
 cookie.txt
 download-path.properties
-packaging/windows/resources/ffmpeg.exe
+packaging/**

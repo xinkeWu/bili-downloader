@@ -8,9 +8,14 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 /**
  * @Description 哔哩哔哩视频下载
  * @Author Demo
@@ -24,6 +29,7 @@ public class DownloadController {
     private ExecutorService seriesExecutor;
     @Resource
     private ProgressHub progressHub;
+    private final ConcurrentHashMap<String, DownloadTask> taskMap = new ConcurrentHashMap<>();
 
     // 批量下载整个视频集
     @GetMapping("/downloadSeries")
@@ -54,16 +60,49 @@ public class DownloadController {
         String bvid = extractBvid(req.getInput());
         List<Long> cids = req.getCids();
         String taskId = UUID.randomUUID().toString();
-
-        seriesExecutor.submit(() -> {
-            try {
-                biliService.downloadSelected(taskId, bvid, cids);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        });
-
+        DownloadTask task = new DownloadTask(taskId, bvid, new ArrayList<>(cids));
+        taskMap.put(taskId, task);
+        submitTask(task);
         return new DownloadStartResponse(taskId);
+    }
+
+    @PostMapping("/pause/{taskId}")
+    public Map<String, Object> pauseTask(@PathVariable String taskId) {
+        DownloadTask task = taskMap.get(taskId);
+        Map<String, Object> result = new HashMap<>();
+        if (task == null || task.future == null) {
+            result.put("ok", false);
+            result.put("message", "任务不存在或已结束");
+            return result;
+        }
+        task.status = "paused";
+        boolean cancelled = task.future.cancel(true);
+        result.put("ok", cancelled);
+        result.put("message", cancelled ? "任务已暂停" : "暂停失败，任务可能已结束");
+        return result;
+    }
+
+    @PostMapping("/resume/{taskId}")
+    public Map<String, Object> resumeTask(@PathVariable String taskId) {
+        DownloadTask task = taskMap.get(taskId);
+        Map<String, Object> result = new HashMap<>();
+        if (task == null) {
+            result.put("ok", false);
+            result.put("message", "任务不存在");
+            return result;
+        }
+        if (!"paused".equals(task.status)) {
+            result.put("ok", false);
+            result.put("message", "当前任务不是暂停状态");
+            return result;
+        }
+        // Avoid replaying stale paused snapshots when reconnecting SSE on resume.
+        progressHub.clearTask(taskId);
+        task.resumeCount++;
+        submitTask(task);
+        result.put("ok", true);
+        result.put("message", "任务已继续");
+        return result;
     }
 
     @GetMapping(path = "/progress/{taskId}", produces = "text/event-stream")
@@ -100,5 +139,39 @@ public class DownloadController {
         }
 
         return input.substring(start, end);
+    }
+
+    private void submitTask(DownloadTask task) {
+        task.status = "running";
+        boolean resumeMode = task.resumeCount > 0;
+        task.future = seriesExecutor.submit(() -> {
+            try {
+                biliService.downloadSelected(task.taskId, task.bvid, task.cids, resumeMode);
+                if ("running".equals(task.status)) {
+                    task.status = "completed";
+                }
+            } catch (Exception e) {
+                if ("running".equals(task.status)) {
+                    task.status = "failed";
+                }
+            }
+        });
+    }
+
+    private static class DownloadTask {
+        private final String taskId;
+        private final String bvid;
+        private final List<Long> cids;
+        private volatile Future<?> future;
+        private volatile String status;
+        private volatile int resumeCount;
+
+        private DownloadTask(String taskId, String bvid, List<Long> cids) {
+            this.taskId = taskId;
+            this.bvid = bvid;
+            this.cids = cids;
+            this.status = "created";
+            this.resumeCount = 0;
+        }
     }
 }

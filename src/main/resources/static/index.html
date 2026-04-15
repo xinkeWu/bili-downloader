@@ -123,7 +123,7 @@
       <div class="muted">
         说明：
         先粘贴链接/BV 并点击“解析”，系统会列出整个视频集；
-        勾选要下载的视频后点击“开始下载”，任务会提交并下载到本地。
+        勾选要下载的视频后点击“开始下载”，任务会提交并下载到本地；登录下载享受高清画质。
       </div>
 
       <div class="title" id="seriesTitle" style="display:none;"></div>
@@ -148,7 +148,10 @@
       </div>
 
       <div class="actions">
-        <button id="btnClear">清空</button>
+        <div style="display:flex; gap:8px;">
+          <button id="btnClear">清空</button>
+          <button id="btnPause" disabled>暂停</button>
+        </div>
         <div class="footerInfo">作者：Demo　QQ：860417379</div>
       </div>
     </div>
@@ -159,6 +162,7 @@
     const input = $("input");
     const btnParse = $("btnParse");
     const btnDownload = $("btnDownload");
+    const btnPause = $("btnPause");
     const btnClear = $("btnClear");
     const btnSettings = $("btnSettings");
     const btnLogin = $("btnLogin");
@@ -179,9 +183,16 @@
     let es = null;
     const progressByCid = new Map();
     let activeDownloadCids = new Set();
+    let currentTaskId = "";
     let pollTimer = null;
     let menuOpen = false;
     let toastTimer = null;
+    let pauseMode = "pause"; // pause | resume
+    let taskRunning = false;
+    let taskStarted = false;
+    let actionUnlockedByInput = true;
+    let isParsing = false;
+    let isSubmitting = false;
 
     function showError(text) {
       console.error(text);
@@ -301,7 +312,6 @@
       const boxes = Array.from(document.querySelectorAll('input[name="pchk"]'));
       const checked = boxes.filter(b => b.checked).length;
       selInfo.textContent = `已选择 ${checked}/${boxes.length}`;
-      btnDownload.disabled = checked === 0;
       chkAll.checked = boxes.length > 0 && checked === boxes.length;
       chkAll.indeterminate = checked > 0 && checked < boxes.length;
       // 进度条只显示“本次点击下载的那批 cid”
@@ -311,6 +321,7 @@
         if (!cell) continue;
         cell.classList.toggle("hidden", !activeDownloadCids.has(Number(cid)));
       }
+      applyActionState();
     }
 
     function renderList(pages) {
@@ -349,8 +360,8 @@
       const v = input.value.trim();
       if (!v) return;
 
-      btnParse.disabled = true;
-      btnDownload.disabled = true;
+      isParsing = true;
+      applyActionState();
       listWrap.style.display = "none";
       tbody.innerHTML = "";
       selInfo.textContent = "";
@@ -374,7 +385,8 @@
       } catch (e) {
         showError(`解析失败：${e.message}\n（可能是 cookie 过期/风控/链接不正确）`);
       } finally {
-        btnParse.disabled = false;
+        isParsing = false;
+        applyActionState();
       }
     }
 
@@ -385,24 +397,74 @@
       }
     }
 
+    function setPauseButton(mode, enabled) {
+      pauseMode = mode;
+      btnPause.textContent = mode === "resume" ? "继续" : "暂停";
+      btnPause.disabled = !enabled;
+    }
+
+    function applyActionState() {
+      const hasInput = !!input.value.trim();
+      const checkedCount = Array.from(document.querySelectorAll('input[name="pchk"]:checked')).length;
+      const canParse = hasInput && actionUnlockedByInput && !taskRunning && !isParsing && !isSubmitting;
+      const canDownload = hasInput && actionUnlockedByInput && !taskRunning && !isParsing && !isSubmitting && checkedCount > 0;
+      // Clear: allowed only before any task starts, or when task is paused.
+      const canClear = !taskRunning && (!taskStarted || !!currentTaskId);
+      btnParse.disabled = !canParse;
+      btnDownload.disabled = !canDownload;
+      btnClear.disabled = !canClear;
+      // Download path should not be changed while a download task is running.
+      btnSettings.disabled = taskRunning;
+    }
+
+    function subscribeProgress(taskId) {
+      stopSse();
+      es = new EventSource(`/bili/progress/${encodeURIComponent(taskId)}`);
+      es.addEventListener("progress", (evt) => {
+        try {
+          const ev = JSON.parse(evt.data);
+          updateProgress(ev.cid, ev.percent, ev.status);
+        } catch (e) {
+          // ignore
+        }
+      });
+      es.onerror = () => {
+        // 网络波动时浏览器会自动重连；这里只做静默
+      };
+    }
+
     function updateProgress(cid, percent, status) {
       const prg = document.getElementById(`prg_${cid}`);
       const pval = document.getElementById(`pval_${cid}`);
       if (!prg || !pval) return;
-      const p = Math.max(0, Math.min(100, Number(percent) || 0));
+      const key = Number(cid);
+      const prev = progressByCid.get(key) || { percent: 0, status: "idle" };
+      let p = Math.max(0, Math.min(100, Number(percent) || 0));
+      // Resume replays may emit an initial 0% "downloading"; keep previous progress to avoid visual reset.
+      if (status === "downloading" && p === 0 && prev.percent > 0 && prev.status !== "done") {
+        p = prev.percent;
+      }
       prg.value = p;
-      pval.textContent = (status === "done" || p >= 100) ? "✅" : `${p}%`;
+      if (status === "done" || p >= 100) {
+        pval.textContent = "✅";
+      } else if (status === "paused") {
+        pval.textContent = "⏸";
+      } else {
+        pval.textContent = `${p}%`;
+      }
       if (status === "error") {
         pval.classList.add("err");
       } else {
         pval.classList.remove("err");
       }
+      progressByCid.set(key, { percent: p, status: status || prev.status });
     }
 
     async function startDownload() {
       const v = input.value.trim();
       if (!v) return;
-      btnDownload.disabled = true;
+      isSubmitting = true;
+      applyActionState();
       try {
         const selected = Array.from(document.querySelectorAll('input[name="pchk"]:checked'))
           .map(b => Number(b.dataset.cid))
@@ -432,30 +494,53 @@
         const data = await res.json();
         const taskId = data.taskId;
         if (!taskId) throw new Error("服务端未返回 taskId");
+        currentTaskId = taskId;
+        taskRunning = true;
+        taskStarted = true;
+        actionUnlockedByInput = false;
+        setPauseButton("pause", true);
 
         // 订阅 SSE 更新进度条
-        stopSse();
-        es = new EventSource(`/bili/progress/${encodeURIComponent(taskId)}`);
-        es.addEventListener("progress", (evt) => {
-          try {
-            const ev = JSON.parse(evt.data);
-            updateProgress(ev.cid, ev.percent, ev.status);
-          } catch (e) {
-            // ignore
-          }
-        });
-        es.onerror = () => {
-          // 网络波动时浏览器会自动重连；这里只做静默
-        };
+        subscribeProgress(taskId);
       } catch (e) {
         showError(`提交失败：${e.message}`);
       } finally {
-        updateSelInfo();
+        isSubmitting = false;
+        applyActionState();
       }
     }
 
     btnParse.addEventListener("click", parseSeries);
     btnDownload.addEventListener("click", startDownload);
+    btnPause.addEventListener("click", async () => {
+      if (!currentTaskId) return;
+      btnPause.disabled = true;
+      try {
+        const api = pauseMode === "resume"
+          ? `/bili/resume/${encodeURIComponent(currentTaskId)}`
+          : `/bili/pause/${encodeURIComponent(currentTaskId)}`;
+        const res = await fetch(api, { method: "POST" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data.ok) {
+          throw new Error(data.message || (pauseMode === "resume" ? "继续失败" : "暂停失败"));
+        }
+        if (pauseMode === "resume") {
+          taskRunning = true;
+          actionUnlockedByInput = false;
+          subscribeProgress(currentTaskId);
+          setPauseButton("pause", true);
+        } else {
+          taskRunning = false;
+          stopSse();
+          setPauseButton("resume", true);
+        }
+        applyActionState();
+      } catch (e) {
+        showError(`${pauseMode === "resume" ? "继续失败" : "暂停失败"}：${e.message}`);
+        btnPause.disabled = false;
+      }
+    });
     // 分P 勾选状态变化：实时刷新按钮/全选/进度条显示
     tbody.addEventListener("change", (e) => {
       if (e.target && e.target.name === "pchk") updateSelInfo();
@@ -479,8 +564,23 @@
       chkAll.checked = false;
       chkAll.indeterminate = false;
       activeDownloadCids = new Set();
+      currentTaskId = "";
+      taskRunning = false;
+      taskStarted = false;
+      actionUnlockedByInput = true;
+      setPauseButton("pause", false);
       stopSse();
+      applyActionState();
       input.focus();
+    });
+    input.addEventListener("input", () => {
+      // Only re-entering input unlocks parse/download by requirement.
+      actionUnlockedByInput = true;
+      taskRunning = false;
+      currentTaskId = "";
+      stopSse();
+      setPauseButton("pause", false);
+      applyActionState();
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") parseSeries();
@@ -606,6 +706,8 @@
     });
 
     // 初始化登录态
+    setPauseButton("pause", false);
+    applyActionState();
     refreshMe();
   </script>
 </body>

@@ -217,7 +217,7 @@ public class BiliServiceImpl implements BiliService {
     }
 
     @Override
-    public void downloadSelected(String taskId, String bvid, List<Long> cids) throws Exception {
+    public void downloadSelected(String taskId, String bvid, List<Long> cids, boolean resumeMode) throws Exception {
         if (cids == null || cids.isEmpty()) {
             throw new RuntimeException("未选择任何分P");
         }
@@ -240,6 +240,7 @@ public class BiliServiceImpl implements BiliService {
 
         JsonNode pages = view.get("data").get("pages");
         List<Future<?>> futures = new ArrayList<>();
+        List<Long> selectedCidList = new ArrayList<>();
         int index = 1;
         for (JsonNode page : pages) {
             long cid = page.get("cid").asLong();
@@ -252,8 +253,12 @@ public class BiliServiceImpl implements BiliService {
             if (!selected) {
                 continue;
             }
+            selectedCidList.add(cid);
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("下载已暂停");
+            }
 
-            if (taskId != null) {
+            if (taskId != null && !resumeMode) {
                 progressHub.publish(new ProgressEvent(taskId, cid, 0, "downloading", null));
             }
 
@@ -270,9 +275,17 @@ public class BiliServiceImpl implements BiliService {
 
             futures.add(executor.submit(() -> {
                 try {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException("下载已暂停");
+                    }
                     downloadSingle(taskId, bvid, cid, videoDir, partName, m4sDir);
                     if (taskId != null) {
                         progressHub.publish(new ProgressEvent(taskId, cid, 100, "done", null));
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    if (taskId != null) {
+                        progressHub.publish(new ProgressEvent(taskId, cid, 0, "paused", "已暂停"));
                     }
                 } catch (Exception e) {
                     if (!mp4.exists() && mp4.length() < 1024 * 100) {
@@ -288,6 +301,17 @@ public class BiliServiceImpl implements BiliService {
         for (Future<?> f : futures) {
             try {
                 f.get(5, TimeUnit.MINUTES);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                for (Future<?> running : futures) {
+                    running.cancel(true);
+                }
+                if (taskId != null) {
+                    for (Long cid : selectedCidList) {
+                        progressHub.publish(new ProgressEvent(taskId, cid, 0, "paused", "已暂停"));
+                    }
+                }
+                throw new RuntimeException("下载已暂停");
             } catch (TimeoutException e) {
                 f.cancel(true);
             }
@@ -485,6 +509,9 @@ public class BiliServiceImpl implements BiliService {
         int maxRetry = 5;
 
         for (int retry = 0; retry < maxRetry; retry++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("下载已暂停");
+            }
             long startTime = System.currentTimeMillis(); // ✅ 整体超时控制
             try {
                 Request req = new Request.Builder()
@@ -508,6 +535,9 @@ public class BiliServiceImpl implements BiliService {
                         long lastTime = System.currentTimeMillis(); // ✅ 数据更新时间
 
                         while (true) {
+                            if (Thread.currentThread().isInterrupted()) {
+                                throw new InterruptedException("下载已暂停");
+                            }
                             // ✅ 1. 读数据（可能阻塞，但会被 readTimeout 打断）
                             len = in.read(buf);
                             // ✅ 2. 结束
@@ -551,6 +581,8 @@ public class BiliServiceImpl implements BiliService {
                 }
                 // ✅ 成功直接 break
                 break;
+            } catch (InterruptedException e) {
+                throw e;
             } catch (Exception e) {
                 System.out.println("\r⚠️ 下载失败，重试 " + (retry + 1) + "/" + maxRetry + " : " + name);
                 if (retry == maxRetry - 1) {
