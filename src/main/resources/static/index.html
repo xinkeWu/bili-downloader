@@ -3,13 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Bili Downloader</title>
-  <link rel="icon" type="image/x-ico" href="./favicon.png"/>
+  <title>哔哩下载</title>
+  <link rel="icon" type="image/x-icon" href="./app.ico"/>
   <style>
-    :root { color-scheme: light dark; }
-    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; margin: 0; }
+    :root { color-scheme: dark; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      margin: 0;
+      background: #000;
+      color: rgba(255,255,255,.92);
+    }
     .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
-    .card { border: 1px solid rgba(127,127,127,.25); border-radius: 12px; padding: 16px; }
+    .card { border: 1px solid rgba(127,127,127,.25); border-radius: 12px; padding: 16px; background: rgba(20,20,20,.92); }
     h1 { font-size: 18px; margin: 0; }
     .topbar { display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-bottom: 12px; }
     .auth { position:relative; display:flex; align-items:center; gap: 10px; }
@@ -55,8 +60,8 @@
     .userMenuItem { width:100%; text-align:center; padding:6px 10px; font-size:12px; cursor:pointer; background: transparent; border: 0; color: inherit; }
     .userMenuItem:hover { background: rgba(127,127,127,.18); }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    input[type="text"] { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); }
-    button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(127,127,127,.12); cursor: pointer; }
+    input[type="text"] { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(0,0,0,.35); color: inherit; }
+    button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(127,127,127,.16); color: inherit; cursor: pointer; }
     button:disabled { opacity: .6; cursor: not-allowed; }
     .muted { opacity: .75; font-size: 12px; margin-top: 8px; }
     .err { color: #c62828; white-space: pre-wrap; }
