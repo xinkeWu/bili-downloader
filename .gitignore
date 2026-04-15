@@ -38,3 +38,4 @@ build/
 qrcode.png
 cookie.txt
 download-path.properties
+packaging/**
