@@ -1,8 +1,7 @@
 param(
   [ValidateSet("app-image","msi","exe")]
   [string]$Type = "msi",
-  # Build default app name from code points to avoid script file encoding issues in Windows PowerShell.
-  [string]$Name = (([char]0x54D4),([char]0x54E9),([char]0x4E0B),([char]0x8F7D) -join ""),
+  [string]$Name = "BiliDownloader",
   [string]$Version = "1.0.0",
   [string]$JdkHome = "",
   [string]$WinCodepage = "936"
@@ -99,7 +98,7 @@ $winCodepageArgs = @()
 if ($supportsWinCodepage -and $WinCodepage) {
   $winCodepageArgs = @("--win-codepage", $WinCodepage)
 } elseif (($Type -eq "msi" -or $Type -eq "exe") -and ($Name -match "[^\x00-\x7F]")) {
-  Write-Host "Warning: Current jpackage does not support --win-codepage. If installer UI still shows garbled non-ASCII name, prefer using an ASCII -Name for installer package naming." -ForegroundColor Yellow
+  Write-Host "Warning: Current jpackage does not support --win-codepage. Non-ASCII -Name can produce a launcher that fails to start (Failed to launch JVM). Use ASCII -Name, e.g. BiliDownloader." -ForegroundColor Yellow
 }
 $windowsInstallerArgs = @()
 if ($Type -eq "msi" -or $Type -eq "exe") {
@@ -113,6 +112,8 @@ $out = & $jpackageExe `
   --input (Join-Path $PSScriptRoot "dist-input") `
   --main-jar (Split-Path $jar -Leaf) `
   --main-class $mainClass `
+  --add-modules "java.se,jdk.unsupported,jdk.charsets" `
+  --jlink-options "--strip-debug --no-header-files --no-man-pages" `
   --dest (Join-Path $PSScriptRoot "dist") `
   --resource-dir (Join-Path $PSScriptRoot "packaging\windows\resources") `
   $winCodepageArgs `

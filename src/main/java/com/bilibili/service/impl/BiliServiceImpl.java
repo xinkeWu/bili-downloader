@@ -35,6 +35,7 @@ import com.bilibili.web.progress.ProgressHub;
  */
 @Service
 public class BiliServiceImpl implements BiliService {
+    private static final Path COOKIE_PATH = resolveCookiePath();
 
     @Resource
     private DownloadPathService downloadPathService;
@@ -65,7 +66,7 @@ public class BiliServiceImpl implements BiliService {
     @PostConstruct
     public void init() throws Exception {
         // cookie.txt 不存在时不自动扫码登录，交给前端“扫码登录”按钮触发
-        if (Files.exists(Paths.get("cookie.txt"))) {
+        if (Files.exists(COOKIE_PATH)) {
             this.cookie = getCookie();
         } else {
             this.cookie = "";
@@ -749,7 +750,11 @@ public class BiliServiceImpl implements BiliService {
 
     // 保存 cookie
     private void saveCookieToFile(String cookie) throws Exception {
-        Path path = Paths.get("cookie.txt");
+        Path path = COOKIE_PATH;
+        Path parent = path.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Files.write(path, cookie.getBytes());
         System.out.println("✅ Cookie 已保存到: " + path.toAbsolutePath());
     }
@@ -757,10 +762,22 @@ public class BiliServiceImpl implements BiliService {
     // 读取 cookie
      public String loadCookieFromFile() {
         try {
-            return new String(Files.readAllBytes(Paths.get("cookie.txt")));
+            if (!Files.exists(COOKIE_PATH)) {
+                return null;
+            }
+            return new String(Files.readAllBytes(COOKIE_PATH));
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static Path resolveCookiePath() {
+        String localAppData = System.getenv("LOCALAPPDATA");
+        if (localAppData != null && !localAppData.trim().isEmpty()) {
+            return Paths.get(localAppData, "bili-downloader", "cookie.txt");
+        }
+        String userHome = System.getProperty("user.home", ".");
+        return Paths.get(userHome, ".bili-downloader", "cookie.txt");
     }
 
     // 清除 m4s 临时文件

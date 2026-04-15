@@ -88,6 +88,7 @@
     .qrImg { width: 220px; height: 220px; border-radius: 12px; border: 1px solid rgba(127,127,127,.35); background: #fff; }
     .qrText { font-size: 12px; opacity: .85; line-height: 1.6; }
     .qrStatus { margin-top: 10px; font-size: 12px; opacity: .85; }
+    .toast { position: fixed; right: 18px; bottom: 18px; z-index: 9999; max-width: min(460px, calc(100vw - 36px)); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(198,40,40,.55); background: rgba(48,16,16,.95); color: #ffd7d7; font-size: 12px; line-height: 1.5; white-space: pre-wrap; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
     .settingsRow { margin-top: 12px; }
     .settingsRow label { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
     .settingsRow input[type="text"] { width: 100%; box-sizing: border-box; }
@@ -180,10 +181,22 @@
     let activeDownloadCids = new Set();
     let pollTimer = null;
     let menuOpen = false;
+    let toastTimer = null;
 
     function showError(text) {
       console.error(text);
-      alert(text);
+      const old = document.getElementById("toastError");
+      if (old) old.remove();
+      const t = document.createElement("div");
+      t.id = "toastError";
+      t.className = "toast";
+      t.textContent = text;
+      document.body.appendChild(t);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        const el = document.getElementById("toastError");
+        if (el) el.remove();
+      }, 6000);
     }
 
     function setAuth(user) {
@@ -254,7 +267,13 @@
       pollTimer = setInterval(async () => {
         try {
           const res = await fetch(`/bili/auth/login/poll?key=${encodeURIComponent(key)}`, { method: "GET" });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+            const errText = await res.text();
+            const s = $("qrStatus");
+            if (s) s.textContent = `状态：轮询失败（HTTP ${res.status}）`;
+            console.error("poll failed:", errText || res.status);
+            return;
+          }
           const data = await res.json();
           const s = $("qrStatus");
           if (s) s.textContent = `状态：${data.message || data.code}`;
@@ -530,13 +549,30 @@
     btnSettings.addEventListener("click", () => { openSettingsModal(); });
 
     btnLogin.addEventListener("click", async () => {
+      const oldText = btnLogin.textContent;
+      btnLogin.disabled = true;
+      btnLogin.textContent = "生成中...";
       try {
         const res = await fetch(`/bili/auth/login/start`, { method: "POST" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errText = await res.text();
+          try {
+            const obj = JSON.parse(errText || "{}");
+            throw new Error(obj.message || obj.error || `HTTP ${res.status}`);
+          } catch (_) {
+            throw new Error(errText || `HTTP ${res.status}`);
+          }
+        }
         const data = await res.json();
+        if (!data || !data.qrDataUrl || !data.key) {
+          throw new Error("服务端未返回有效二维码数据");
+        }
         openLoginModal(data.qrDataUrl, data.key);
       } catch (e) {
         showError(`获取二维码失败：${e.message}`);
+      } finally {
+        btnLogin.disabled = false;
+        btnLogin.textContent = oldText;
       }
     });
 
