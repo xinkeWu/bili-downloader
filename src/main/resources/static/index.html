@@ -4,17 +4,42 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>哔哩下载</title>
-  <link rel="icon" type="image/x-icon" href="./app.ico"/>
+  <link rel="icon" type="image/x-icon" href="/bili/app.ico"/>
   <style>
-    :root { color-scheme: dark; }
-    body {
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
-      margin: 0;
-      background: #000;
-      color: rgba(255,255,255,.92);
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d10;
+      --panel: rgba(18, 20, 24, .92);
+      --panel2: rgba(26, 28, 33, .92);
+      --border: rgba(255,255,255,.10);
+      --muted: rgba(255,255,255,.72);
+      --text: rgba(255,255,255,.92);
+      --accent: #3aa0ff;
+      --danger: #ff5a5a;
     }
-    .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
-    .card { border: 1px solid rgba(127,127,127,.25); border-radius: 12px; padding: 16px; background: rgba(20,20,20,.92); }
+    html, body { height: 100%; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
+        "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      margin: 0;
+      background:
+        radial-gradient(1200px 600px at 20% 0%, rgba(58,160,255,.08), transparent 55%),
+        radial-gradient(900px 500px at 90% 10%, rgba(160,86,255,.06), transparent 50%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+    /* JavaFX WebView 有时会对“特殊标点/字重”产生异常回退，尽量保持保守设置 */
+    *, *::before, *::after {
+      font-family: inherit;
+      font-weight: 400;
+      text-shadow: none;
+    }
+    body { font-size: 14px; }
+    .wrap { max-width: 1060px; margin: 0 auto; padding: 22px; }
+    .card { border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--panel); box-shadow: 0 18px 55px rgba(0,0,0,.55); }
     h1 { font-size: 18px; margin: 0; }
     .topbar { display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-bottom: 12px; }
     .auth { position:relative; display:flex; align-items:center; gap: 10px; }
@@ -45,12 +70,17 @@
       transform-origin: center center;
     }
     .btnIcon:hover,
+    .btnIcon:focus,
     .btnIcon:focus-visible {
       color: rgba(255,255,255,.95);
       animation: gear-spin 0.5s ease-out 1;
+      background: transparent !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
     .btnIcon:focus { outline: none; }
-    .btnIcon:focus-visible { outline: 2px solid rgba(127,127,127,.6); outline-offset: 2px; border-radius: 4px; }
+    .btnIcon:focus-visible { outline: none; }
     .userBox { display:flex; align-items:center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
     .userBox:hover { border-color: rgba(127,127,127,.45); background: rgba(127,127,127,.10); }
     .avatar { width: 24px; height: 24px; border-radius: 999px; border: 1px solid rgba(127,127,127,.35); object-fit: cover; background:#111; }
@@ -60,28 +90,50 @@
     .userMenuItem { width:100%; text-align:center; padding:6px 10px; font-size:12px; cursor:pointer; background: transparent; border: 0; color: inherit; }
     .userMenuItem:hover { background: rgba(127,127,127,.18); }
     .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    input[type="text"] { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(0,0,0,.35); color: inherit; }
-    button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.35); background: rgba(127,127,127,.16); color: inherit; cursor: pointer; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 260px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,.20);
+      color: var(--text);
+      outline: none;
+    }
+    input[type="text"]::placeholder { color: rgba(255,255,255,.45); }
+    input[type="text"]:focus { border-color: rgba(58,160,255,.55); box-shadow: 0 0 0 3px rgba(58,160,255,.16); }
+    button {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform .04s ease, background .12s ease, border-color .12s ease;
+    }
+    button:hover { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.16); }
+    button:active { transform: translateY(1px); }
     button:disabled { opacity: .6; cursor: not-allowed; }
-    .muted { opacity: .75; font-size: 12px; margin-top: 8px; }
-    .err { color: #c62828; white-space: pre-wrap; }
+    .muted { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .err { color: var(--danger); white-space: pre-wrap; }
     .title { margin: 14px 0 8px; font-weight: 600; }
-    .list { margin-top: 10px; border: 1px solid rgba(127,127,127,.35); border-radius: 12px; overflow: hidden; }
-    .listHead { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: rgba(127,127,127,.08); border-bottom: 1px solid rgba(127,127,127,.25); }
+    .list { margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel2); }
+    .listHead { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: rgba(255,255,255,.04); border-bottom: 1px solid var(--border); }
     .listBody { max-height: 360px; overflow: auto; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(127,127,127,.18); vertical-align: top; }
-    th { font-size: 12px; opacity: .8; }
-    td small { opacity: .7; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: middle; }
+    th { font-size: 12px; color: rgba(255,255,255,.70); font-weight: 600; }
+    td { color: rgba(255,255,255,.90); }
+    td small { color: rgba(255,255,255,.70); }
     .prog { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
-    progress { width: 220px; height: 10px; }
+    progress { width: 240px; height: 10px; accent-color: var(--accent); }
     .pval { font-size: 12px; opacity: .85; min-width: 26px; text-align: right; }
     .hidden { display: none !important; }
     .actions { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
     .footerInfo { font-size: 12px; opacity: .78; text-align: right; line-height: 1.55; color: rgba(255,255,255,.75); white-space: nowrap; }
 
-    .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding: 18px; }
-    .modal { width: min(520px, 100%); border: 1px solid rgba(127,127,127,.25); border-radius: 14px; background: rgba(24,24,24,.98); padding: 14px; }
+    .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding: 18px; backdrop-filter: blur(6px); }
+    .modal { width: min(560px, 100%); border: 1px solid var(--border); border-radius: 14px; background: rgba(16,18,22,.98); padding: 14px; box-shadow: 0 22px 70px rgba(0,0,0,.60); }
     .modalHead { display:flex; align-items:center; justify-content:space-between; gap: 10px; }
     .modalTitle { font-weight: 600; }
     .qrWrap { display:flex; gap: 14px; align-items:center; justify-content:center; margin-top: 12px; flex-wrap: wrap; padding-left: 24px; }
@@ -93,6 +145,9 @@
     .settingsRow label { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
     .settingsRow input[type="text"] { width: 100%; box-sizing: border-box; }
     .settingsHint { font-size: 11px; opacity: .65; margin-top: 8px; line-height: 1.5; }
+    .settingsMsg { font-size: 12px; line-height: 1.2; min-height: 16px; display: inline-flex; align-items: center; }
+    .settingsMsg.err { color: #ff7777; }
+    .settingsMsg.ok { color: #6fdc8c; }
   </style>
 </head>
 <body>
@@ -122,8 +177,8 @@
 
       <div class="muted">
         说明：
-        先粘贴链接/BV 并点击“解析”，系统会列出整个视频集；
-        勾选要下载的视频后点击“开始下载”，任务会提交并下载到本地；登录下载享受高清画质。
+        先粘贴链接或 BV 号，点击 "解析" 列出整个视频集。
+        勾选要下载的视频后点击 "开始下载" 提交任务并下载到本地（登录后可享受高清画质）。
       </div>
 
       <div class="title" id="seriesTitle" style="display:none;"></div>
@@ -608,6 +663,7 @@
           </div>
           <div class="settingsRow" style="display:flex; gap:8px; margin-top:14px;">
             <button type="button" id="btnSaveSettings">保存</button>
+            <span id="settingSaveMsg" class="settingsMsg"></span>
           </div>
         </div>
       `;
@@ -623,13 +679,29 @@
         $("settingDownloadPath").value = "";
         showError(`读取下载目录失败：${e.message}`);
       }
+      const setSettingsMsg = (text, type) => {
+        const el = $("settingSaveMsg");
+        if (!el) return;
+        el.textContent = text || "";
+        el.classList.remove("err", "ok");
+        if (type) el.classList.add(type);
+      };
       $("btnSaveSettings").addEventListener("click", async () => {
+        setSettingsMsg("", "");
         const path = ($("settingDownloadPath").value || "").trim();
         if (!path) {
-          showError("请填写下载目录路径。");
+          setSettingsMsg("请填写下载目录路径", "err");
           return;
         }
         try {
+          const runningRes = await fetch(`/bili/task/running`, { method: "GET" });
+          if (runningRes.ok) {
+            const runningData = await runningRes.json();
+            if (runningData && runningData.running) {
+              setSettingsMsg("当前存在下载任务", "err");
+              return;
+            }
+          }
           const res = await fetch(`/bili/settings/download-path`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -637,11 +709,17 @@
           });
           if (!res.ok) {
             const t = await res.text();
-            throw new Error(t || `HTTP ${res.status}`);
+            try {
+              const obj = JSON.parse(t || "{}");
+              throw new Error(obj.message || obj.error || `HTTP ${res.status}`);
+            } catch (_) {
+              throw new Error(t || `HTTP ${res.status}`);
+            }
           }
+          setSettingsMsg("保存成功", "ok");
           closeSettingsModal();
         } catch (e) {
-          showError(`保存失败：${e.message}`);
+          setSettingsMsg(`保存失败：${e.message}`, "err");
         }
       });
     }

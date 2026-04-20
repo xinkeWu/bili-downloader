@@ -29,6 +29,7 @@ public class DownloadController {
     private ExecutorService seriesExecutor;
     @Resource
     private ProgressHub progressHub;
+    // taskId -> 任务状态快照（用于暂停/继续/查询运行态）
     private final ConcurrentHashMap<String, DownloadTask> taskMap = new ConcurrentHashMap<>();
 
     // 批量下载整个视频集
@@ -75,6 +76,7 @@ public class DownloadController {
             result.put("message", "任务不存在或已结束");
             return result;
         }
+        // 通过中断线程来暂停下载，具体中断处理在下载服务内部完成。
         task.status = "paused";
         boolean cancelled = task.future.cancel(true);
         result.put("ok", cancelled);
@@ -107,7 +109,16 @@ public class DownloadController {
 
     @GetMapping(path = "/progress/{taskId}", produces = "text/event-stream")
     public SseEmitter progress(@PathVariable String taskId) {
+        // 前端通过 SSE 订阅指定任务的实时进度。
         return progressHub.subscribe(taskId);
+    }
+
+    @GetMapping("/task/running")
+    public Map<String, Object> hasRunningTask() {
+        boolean running = taskMap.values().stream().anyMatch(t -> "running".equals(t.status));
+        Map<String, Object> result = new HashMap<>();
+        result.put("running", running);
+        return result;
     }
 
     // 提取 BV 号
@@ -143,6 +154,7 @@ public class DownloadController {
 
     private void submitTask(DownloadTask task) {
         task.status = "running";
+        // resumeCount>0 表示“继续下载”，用于避免重新推送初始态事件。
         boolean resumeMode = task.resumeCount > 0;
         task.future = seriesExecutor.submit(() -> {
             try {

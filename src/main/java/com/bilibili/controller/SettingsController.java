@@ -18,6 +18,8 @@ public class SettingsController {
 
     @Resource
     private DownloadPathService downloadPathService;
+    @Resource
+    private DownloadController downloadController;
 
     @GetMapping("/download-path")
     public DownloadPathSetting getDownloadPath() {
@@ -27,6 +29,10 @@ public class SettingsController {
     @PostMapping("/download-path")
     public DownloadPathSetting setDownloadPath(@RequestBody DownloadPathSetting body) {
         try {
+            Object running = downloadController.hasRunningTask().get("running");
+            if (Boolean.TRUE.equals(running)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "当前存在下载任务");
+            }
             downloadPathService.setPath(body.getPath());
             return new DownloadPathSetting(downloadPathService.getPath());
         } catch (IllegalArgumentException e) {

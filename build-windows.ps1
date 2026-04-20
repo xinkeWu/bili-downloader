@@ -14,6 +14,20 @@ function Fail($msg) {
   exit 1
 }
 
+function Copy-FileWithRetry([string]$Source, [string]$DestinationDir, [int]$MaxRetries = 5) {
+  for ($i = 1; $i -le $MaxRetries; $i++) {
+    try {
+      Copy-Item -Force $Source $DestinationDir
+      return
+    } catch {
+      if ($i -ge $MaxRetries) {
+        throw
+      }
+      Start-Sleep -Milliseconds (300 * $i)
+    }
+  }
+}
+
 if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
   Fail "Maven (mvn) not found in PATH."
 }
@@ -71,7 +85,7 @@ if (-not (Test-Path $ffmpeg)) {
   }
 }
 
-$icon = Join-Path $PSScriptRoot "packaging\windows\resources\app.ico"
+$icon = Join-Path $PSScriptRoot "src\main\resources\static\app.ico"
 if (-not (Test-Path $icon)) {
   Write-Host "app.ico not found; installer will use default icon." -ForegroundColor Yellow
 }
@@ -87,10 +101,23 @@ $mainClass = "com.bilibili.desktop.DesktopLauncher"
 
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "dist") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "dist-input") | Out-Null
+$distInput = Join-Path $PSScriptRoot "dist-input"
 
 Write-Host "Preparing input folder..." -ForegroundColor Cyan
-Copy-Item -Force $jar (Join-Path $PSScriptRoot "dist-input")
-Copy-Item -Force (Join-Path $PSScriptRoot "target\desktop-deps\*.jar") (Join-Path $PSScriptRoot "dist-input")
+Remove-Item -Force (Join-Path $distInput "*.jar") -ErrorAction SilentlyContinue
+Copy-FileWithRetry $jar $distInput
+$depsDir = Join-Path $PSScriptRoot "target\desktop-deps"
+$depJars = Get-ChildItem -Path $depsDir -Filter "*.jar" -File -ErrorAction Stop
+if (-not $depJars -or $depJars.Count -eq 0) {
+  Fail "No dependency jars found in $depsDir"
+}
+foreach ($dep in $depJars) {
+  try {
+    Copy-FileWithRetry $dep.FullName $distInput
+  } catch {
+    Fail "Failed to copy dependency jar '$($dep.Name)'. The file may be locked by another process. Close running app/java processes and retry."
+  }
+}
 
 Write-Host "Packaging $Type..." -ForegroundColor Cyan
 $supportsWinCodepage = Supports-WinCodepage $jpackageExe

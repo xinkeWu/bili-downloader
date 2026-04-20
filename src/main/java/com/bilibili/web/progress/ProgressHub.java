@@ -11,7 +11,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Component
 public class ProgressHub {
 
+    // taskId -> 当前在线订阅者（一个任务可被多个页面/连接同时订阅）
     private final Map<String, CopyOnWriteArrayList<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    // taskId -> 每个 cid 的最新进度快照（用于新订阅者补发）
     private final Map<String, Map<Long, ProgressEvent>> lastEvents = new ConcurrentHashMap<>();
 
     public SseEmitter subscribe(String taskId) {
@@ -22,7 +24,7 @@ public class ProgressHub {
         emitter.onTimeout(() -> remove(taskId, emitter));
         emitter.onError((e) -> remove(taskId, emitter));
 
-        // 连接后先把最新快照补发一次
+        // 连接后先补发最新状态，避免前端刷新后进度“回到 0”。
         Map<Long, ProgressEvent> snapshot = lastEvents.get(taskId);
         if (snapshot != null) {
             for (ProgressEvent ev : snapshot.values()) {
@@ -35,6 +37,7 @@ public class ProgressHub {
     public void publish(ProgressEvent ev) {
         if (ev == null || ev.getTaskId() == null) return;
 
+        // 每次发布都覆盖该 cid 的最新事件，作为后续重连快照来源。
         lastEvents
                 .computeIfAbsent(ev.getTaskId(), k -> new ConcurrentHashMap<>())
                 .put(ev.getCid(), ev);

@@ -57,7 +57,7 @@ public class BiliServiceImpl implements BiliService {
     // m4s 文件所在目录
     private final static String M4S_PATH = ".download-resource";
 
-    // 👉 Cookie（核心）
+    // 进程内正在使用的 Cookie；启动时从本地文件恢复，登录成功后会刷新。
     private String cookie;
 
     public synchronized void updateCookie(String cookie) {
@@ -65,67 +65,10 @@ public class BiliServiceImpl implements BiliService {
     }
     @PostConstruct
     public void init() throws Exception {
-        // cookie.txt 不存在时不自动扫码登录，交给前端“扫码登录”按钮触发
-        if (Files.exists(COOKIE_PATH)) {
-            this.cookie = getCookie();
-        } else {
-            this.cookie = "";
-        }
-    }
-
-    // 获取 cookie
-    private synchronized String getCookie() throws Exception {
-        // 1️⃣ 内存 cookie 优先
-        if (this.cookie == null || this.cookie.isEmpty()) {
-            // 2️⃣ 文件 cookie
-            String fileCookie = loadCookieFromFile();
-            if (fileCookie != null && !fileCookie.isEmpty()) {
-                this.cookie = fileCookie;
-            }
-        }
-
-        if(!checkCookieValid(this.cookie)){
-            System.out.println("⚠️ Cookie 已过期");
-            // 3️⃣ 扫码登录获取
-            loginByQr();
-        }
-        return this.cookie;
-    }
-
-    // 校验 cookie 是否有效
-    private boolean checkCookieValid(String cookie) {
-        try {
-            String url = "https://api.bilibili.com/x/web-interface/nav";
-
-            Request req = new Request.Builder()
-                    .url(url)
-                    .header("User-Agent", userAgent)
-                    .header("Referer", "https://www.bilibili.com")
-                    .header("Cookie", cookie)
-                    .build();
-
-            try (Response res = client.newCall(req).execute()) {
-
-                if (!res.isSuccessful()) {
-                    return false;
-                }
-
-                String body = res.body().string();
-                JsonNode json = mapper.readTree(body);
-                JsonNode data = json.get("data");
-
-                int code = json.get("code").asInt();
-                boolean isLogin = data.get("isLogin").asBoolean();
-
-                if (isLogin && code == 0) {
-                    return true;
-                }
-                // -101：未登录 / cookie失效
-                return false;
-            }
-        } catch (Exception e) {
-            return false;
-        }
+        // App startup must not depend on external network.
+        // Only load cookie from local file; validation/login happens on demand.
+        String fileCookie = loadCookieFromFile();
+        this.cookie = (fileCookie == null || fileCookie.isEmpty()) ? "" : fileCookie;
     }
 
     @Override
@@ -258,6 +201,7 @@ public class BiliServiceImpl implements BiliService {
                 throw new InterruptedException("下载已暂停");
             }
 
+            // 首次启动任务时发初始事件；继续下载时避免把已完成项重置为 0%。
             if (taskId != null && !resumeMode) {
                 progressHub.publish(new ProgressEvent(taskId, cid, 0, "downloading", null));
             }
@@ -393,7 +337,7 @@ public class BiliServiceImpl implements BiliService {
         try (Response res = client.newCall(req).execute()){
             JsonNode dash = mapper.readTree(res.body().string())
                     .get("data").get("dash");
-            // 选最高码率视频
+            // 在可用清晰度中选择“画质 id 更高，且同 id 下带宽更高”的流。
             JsonNode bestVideo = null;
             // 👉 一次遍历选最优（按 id + bandwidth）
             for (JsonNode v : dash.get("video")) {
@@ -504,7 +448,7 @@ public class BiliServiceImpl implements BiliService {
         if (!parent.exists()) {
             parent.mkdirs();
         }
-        // 👉 断点续传
+        // 断点续传：已有 .tmp 时从已下载字节继续拉取。
         long downloaded = tmpFile.exists() ? tmpFile.length() : 0;
         int maxRetry = 5;
 
@@ -566,6 +510,7 @@ public class BiliServiceImpl implements BiliService {
                                         progressHub.publish(new ProgressEvent(taskId, cid, progress, "downloading", null));
                                     }
 
+                                    // 控制台进度条只用于本地可视反馈，不影响 SSE 进度上报。
                                     int barLength = 50;
                                     int filledLength = progress * barLength / 100;
 
