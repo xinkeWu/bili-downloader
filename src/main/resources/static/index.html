@@ -19,8 +19,9 @@
     }
     html, body { height: 100%; }
     body {
-      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
-        "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      /* 显式中文字体在前：JavaFX WebView 对 system-ui / ui-sans-serif 映射差，易回退到细宋体或缺字方块 */
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", ui-sans-serif, system-ui,
+        -apple-system, Roboto, Helvetica, Arial, "PingFang SC", "Noto Sans CJK SC", sans-serif;
       margin: 0;
       background:
         radial-gradient(1200px 600px at 20% 0%, rgba(58,160,255,.08), transparent 55%),
@@ -28,8 +29,8 @@
         var(--bg);
       color: var(--text);
       line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: geometricPrecision;
+      -webkit-font-smoothing: subpixel-antialiased;
+      text-rendering: auto;
     }
     /* JavaFX WebView 有时会对“特殊标点/字重”产生异常回退，尽量保持保守设置 */
     *, *::before, *::after {
@@ -81,6 +82,7 @@
     }
     .btnIcon:focus { outline: none; }
     .btnIcon:focus-visible { outline: none; }
+    .btnIcon svg { display: block; vertical-align: middle; }
     .userBox { display:flex; align-items:center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
     .userBox:hover { border-color: rgba(127,127,127,.45); background: rgba(127,127,127,.10); }
     .avatar { width: 24px; height: 24px; border-radius: 999px; border: 1px solid rgba(127,127,127,.35); object-fit: cover; background:#111; }
@@ -102,6 +104,41 @@
     }
     input[type="text"]::placeholder { color: rgba(255,255,255,.45); }
     input[type="text"]:focus { border-color: rgba(58,160,255,.55); box-shadow: 0 0 0 3px rgba(58,160,255,.16); }
+    .inputWrap {
+      flex: 1;
+      min-width: 260px;
+      position: relative;
+    }
+    .inputWrap > input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding-right: 40px;
+    }
+    button.inputClear {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 999px;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: .72;
+      color: rgba(255,255,255,.85);
+    }
+    button.inputClear:hover:not(:disabled) {
+      opacity: 1;
+      background: rgba(255,255,255,.14);
+    }
+    button.inputClear:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
     button {
       padding: 10px 12px;
       border-radius: 12px;
@@ -176,6 +213,7 @@
     .qrText { font-size: 12px; opacity: .85; line-height: 1.6; }
     .qrStatus { margin-top: 10px; font-size: 12px; opacity: .85; }
     .toast { position: fixed; right: 18px; bottom: 18px; z-index: 9999; max-width: min(460px, calc(100vw - 36px)); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(198,40,40,.55); background: rgba(48,16,16,.95); color: #ffd7d7; font-size: 12px; line-height: 1.5; white-space: pre-wrap; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+    .toast.ok { border-color: rgba(46,125,50,.55); background: rgba(12,40,18,.95); color: #c8f5d0; }
     .settingsRow { margin-top: 12px; }
     .settingsRow label { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
     .settingsRow input[type="text"] { width: 100%; box-sizing: border-box; }
@@ -191,7 +229,9 @@
       <div class="topbar">
         <h1>B 站视频集解析 / 下载</h1>
         <div class="auth">
-          <button type="button" id="btnSettings" class="btnIcon" title="下载目录设置">⚙</button>
+          <button type="button" id="btnSettings" class="btnIcon" title="下载目录设置" aria-label="下载目录设置">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.31-.08.63-.08.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+          </button>
           <button id="btnLogin">扫码登录</button>
           <div id="userBox" class="userBox hidden">
             <img id="avatar" class="avatar" alt="avatar" referrerpolicy="no-referrer" />
@@ -205,7 +245,10 @@
       </div>
 
       <div class="row">
-        <input id="input" type="text" placeholder="粘贴 B 站视频链接或 BV 号（例如：BV1... 或 https://www.bilibili.com/video/BV...）" />
+        <div class="inputWrap">
+          <input id="input" type="text" placeholder="粘贴 B 站视频链接或 BV 号（例如：BV1... 或 https://www.bilibili.com/video/BV...）" />
+          <button type="button" id="btnInputClear" class="inputClear hidden" title="清除" aria-label="清除链接或 BV 号">×</button>
+        </div>
         <button id="btnParse">解析</button>
         <button id="btnDownload" disabled>开始下载</button>
       </div>
@@ -256,6 +299,7 @@
     const btnDownload = $("btnDownload");
     const btnPause = $("btnPause");
     const btnClear = $("btnClear");
+    const btnInputClear = $("btnInputClear");
     const btnSettings = $("btnSettings");
     const btnLogin = $("btnLogin");
     const btnLogout = $("btnLogout");
@@ -290,15 +334,34 @@
       console.error(text);
       const old = document.getElementById("toastError");
       if (old) old.remove();
-      const t = document.createElement("div");
-      t.id = "toastError";
-      t.className = "toast";
-      t.textContent = text;
-      document.body.appendChild(t);
+      const t = document.getElementById("toastInfo");
+      if (t) t.remove();
+      const el = document.createElement("div");
+      el.id = "toastError";
+      el.className = "toast";
+      el.textContent = text;
+      document.body.appendChild(el);
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
-        const el = document.getElementById("toastError");
-        if (el) el.remove();
+        const x = document.getElementById("toastError");
+        if (x) x.remove();
+      }, 6000);
+    }
+
+    function showInfo(text) {
+      const old = document.getElementById("toastInfo");
+      if (old) old.remove();
+      const err = document.getElementById("toastError");
+      if (err) err.remove();
+      const el = document.createElement("div");
+      el.id = "toastInfo";
+      el.className = "toast ok";
+      el.textContent = text;
+      document.body.appendChild(el);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        const x = document.getElementById("toastInfo");
+        if (x) x.remove();
       }, 6000);
     }
 
@@ -423,7 +486,7 @@
             </div>
             <div class="sponsorAside">
               <p class="sponsorLead">感谢您的赞赏与支持</p>
-              <p>本项目为个人业余维护，若对你有帮助，欢迎随缘打赏。</p>
+              <p>本软件为个人业余维护，免费无广告，代码开源；若对你有帮助，欢迎随缘打赏。</p>
               <p><strong>联系方式</strong><br/>QQ：860417379</p>
               <p class="sponsorMuted hidden" id="sponsorFileHint">
                 开发者提示：将收款码图片命名为 <code style="opacity:.95;">wechat-sponsor.png</code>，
@@ -555,13 +618,16 @@
       const checkedCount = Array.from(document.querySelectorAll('input[name="pchk"]:checked')).length;
       const canParse = hasInput && actionUnlockedByInput && !taskRunning && !isParsing && !isSubmitting;
       const canDownload = hasInput && actionUnlockedByInput && !taskRunning && !isParsing && !isSubmitting && checkedCount > 0;
-      // Clear: allowed only before any task starts, or when task is paused.
-      const canClear = !taskRunning && (!taskStarted || !!currentTaskId);
+      // 清空：解析/提交中禁用；下载中仍可点，由点击逻辑提示先暂停（全部分 P 已结束则直接允许清空）。
+      const canClear = !isParsing && !isSubmitting;
       btnParse.disabled = !canParse;
       btnDownload.disabled = !canDownload;
       btnClear.disabled = !canClear;
       // Download path should not be changed while a download task is running.
       btnSettings.disabled = taskRunning;
+      const hasInputChars = input.value.length > 0;
+      btnInputClear.classList.toggle("hidden", !hasInputChars);
+      btnInputClear.disabled = !hasInputChars || taskRunning || isParsing || isSubmitting;
     }
 
     function subscribeProgress(taskId) {
@@ -605,6 +671,26 @@
         pval.classList.remove("err");
       }
       progressByCid.set(key, { percent: p, status: status || prev.status });
+      syncRunningIfBatchDone();
+    }
+
+    /** 本次勾选下载的分 P 是否仍有进行中的传输（用于清空按钮与收尾 taskRunning）。 */
+    function isActiveBatchStillDownloading() {
+      for (const cid of activeDownloadCids) {
+        const p = progressByCid.get(Number(cid));
+        if (!p) return true;
+        if (p.status === "downloading" || p.status === "idle") return true;
+      }
+      return false;
+    }
+
+    function syncRunningIfBatchDone() {
+      if (!taskRunning || activeDownloadCids.size === 0) return;
+      if (isActiveBatchStillDownloading()) return;
+      taskRunning = false;
+      stopSse();
+      setPauseButton("pause", false);
+      applyActionState();
     }
 
     async function startDownload() {
@@ -657,10 +743,20 @@
       }
     }
 
+    btnInputClear.addEventListener("click", () => {
+      if (btnInputClear.disabled) return;
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+    });
+
     btnParse.addEventListener("click", parseSeries);
     btnDownload.addEventListener("click", startDownload);
     btnPause.addEventListener("click", async () => {
-      if (!currentTaskId) return;
+      if (!currentTaskId) {
+        showInfo("任务未开始");
+        return;
+      }
       btnPause.disabled = true;
       try {
         const api = pauseMode === "resume"
@@ -669,18 +765,42 @@
         const res = await fetch(api, { method: "POST" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!data.ok) {
-          throw new Error(data.message || (pauseMode === "resume" ? "继续失败" : "暂停失败"));
-        }
-        if (pauseMode === "resume") {
+        if (pauseMode === "pause") {
+          const pauseInfoMsgs = ["任务已完成", "任务未开始", "任务已暂停"];
+          if (data.ok) {
+            showInfo("任务已暂停");
+            taskRunning = false;
+            stopSse();
+            setPauseButton("resume", true);
+          } else {
+            const msg = data.message || "暂停失败";
+            if (msg === "任务已完成") {
+              taskRunning = false;
+              stopSse();
+              setPauseButton("pause", false);
+            } else if (msg === "任务已暂停") {
+              taskRunning = false;
+              stopSse();
+              setPauseButton("resume", true);
+            } else if (msg === "任务未开始") {
+              setPauseButton(pauseMode, true);
+            }
+            if (pauseInfoMsgs.includes(msg)) {
+              showInfo(msg);
+            } else if (msg === "任务已结束") {
+              showError(msg);
+            } else {
+              throw new Error(msg);
+            }
+          }
+        } else {
+          if (!data.ok) {
+            throw new Error(data.message || "继续失败");
+          }
           taskRunning = true;
           actionUnlockedByInput = false;
           subscribeProgress(currentTaskId);
           setPauseButton("pause", true);
-        } else {
-          taskRunning = false;
-          stopSse();
-          setPauseButton("resume", true);
         }
         applyActionState();
       } catch (e) {
@@ -698,6 +818,10 @@
       updateSelInfo();
     });
     btnClear.addEventListener("click", () => {
+      if (taskRunning && isActiveBatchStillDownloading()) {
+        showInfo("先暂停任务，再清空！");
+        return;
+      }
       input.value = "";
       lastInput = "";
       lastBvid = "";

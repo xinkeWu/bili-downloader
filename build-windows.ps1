@@ -41,8 +41,8 @@ function Resolve-Jpackage {
   if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $candidates += $env:JAVA_HOME }
   $candidates += "C:\Program Files\Java\jdk-26"
 
-  foreach ($home in $candidates | Select-Object -Unique) {
-    $jp = Join-Path $home "bin\jpackage.exe"
+  foreach ($jdkRoot in $candidates | Select-Object -Unique) {
+    $jp = Join-Path $jdkRoot "bin\jpackage.exe"
     if (Test-Path $jp) { return $jp }
   }
   return $null
@@ -118,6 +118,21 @@ foreach ($dep in $depJars) {
     Fail "Failed to copy dependency jar '$($dep.Name)'. The file may be locked by another process. Close running app/java processes and retry."
   }
 }
+
+function Prepare-JpackageNoLock([string]$AppName) {
+  # jpackage 在 %TEMP%\jdk.jpackage*\image\ 下生成 exe 时，若被 Defender/杀毒扫描或旧进程占用会报「无法解锁」
+  try {
+    Get-Process -Name $AppName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  } catch { }
+  $tempRoot = [System.IO.Path]::GetTempPath()
+  Get-ChildItem -LiteralPath $tempRoot -Directory -Filter "jdk.jpackage*" -ErrorAction SilentlyContinue |
+    ForEach-Object {
+      try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop } catch { }
+    }
+  Start-Sleep -Seconds 2
+}
+
+Prepare-JpackageNoLock $Name
 
 Write-Host "Packaging $Type..." -ForegroundColor Cyan
 $supportsWinCodepage = Supports-WinCodepage $jpackageExe

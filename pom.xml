@@ -55,6 +55,26 @@
       <artifactId>javase</artifactId>
       <version>3.5.2</version>
     </dependency>
+
+    <!-- JavaFX：与 desktop 模块共用；放在默认依赖中以便 IDE / mvn compile 能编译 DesktopWindowApp -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>${javafx.version}</version>
+      <classifier>win</classifier>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-web</artifactId>
+      <version>${javafx.version}</version>
+      <classifier>win</classifier>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-graphics</artifactId>
+      <version>${javafx.version}</version>
+      <classifier>win</classifier>
+    </dependency>
   </dependencies>
 
   <build>
@@ -77,27 +97,6 @@
     <!-- Desktop (JavaFX) packaging: thin jar + dependency folder for jpackage classpath launcher -->
     <profile>
       <id>desktop</id>
-      <dependencies>
-        <dependency>
-          <groupId>org.openjfx</groupId>
-          <artifactId>javafx-controls</artifactId>
-          <version>${javafx.version}</version>
-          <classifier>win</classifier>
-        </dependency>
-        <dependency>
-          <groupId>org.openjfx</groupId>
-          <artifactId>javafx-web</artifactId>
-          <version>${javafx.version}</version>
-          <classifier>win</classifier>
-        </dependency>
-        <dependency>
-          <groupId>org.openjfx</groupId>
-          <artifactId>javafx-graphics</artifactId>
-          <version>${javafx.version}</version>
-          <classifier>win</classifier>
-        </dependency>
-      </dependencies>
-
       <build>
         <plugins>
           <plugin>

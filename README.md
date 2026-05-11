@@ -12,7 +12,7 @@
   - **后端**：控制台进度条日志仍保留
 
 ## 运行环境
-- **Java**：JDK 8+（建议 11+）
+- **Java**：JDK 8+
 - **Maven**：3.6+
 - **ffmpeg**：需要在系统 PATH 中配置环境变量，可直接执行 `ffmpeg`
 
@@ -24,11 +24,11 @@
 mvn -DskipTests spring-boot:run
 ```
 
-默认端口 `8080`。
+默认端口 `60001`。
 
 ### 2）打开网页
 浏览器访问：
-- `http://localhost:8080/bili/`（`server.servlet.context-path` 为 `/bili`）
+- `http://localhost:60001/bili/`（`server.servlet.context-path` 为 `/bili`）
 
 ### 3）登录（可选但推荐）
 - 右上角点击 **“扫码登录”**
@@ -135,6 +135,15 @@ ffmpeg -version
 ### 常见坑
 - **装好了但仍提示找不到**：通常是 PATH 没生效；请关闭并重新打开终端，或重启 IDE/系统。
 - **多个 ffmpeg 冲突**：用 `where ffmpeg`（Windows）确认实际使用的路径，确保是你期望的那一个。
+
+## 创建安装包
+### windows（exe）
+1. 具备环境：Maven 、 JDK 26+ 、 WiX Toolset 3.11+
+2. 在项目根目录 PowerShell 执行：
+```powershell
+.\build-windows.ps1 -Type exe -Name BiliDownloader -Version 1.0.0 -JdkHome "C:\Program Files\Java\jdk-26"
+```
+3. 产物在 dist\ 目录
 
 ## 免责声明
 本项目仅供学习与个人研究使用，请遵守相关法律法规与平台规则。下载内容的版权归原作者/平台所有。

@@ -71,17 +71,66 @@ public class DownloadController {
     public Map<String, Object> pauseTask(@PathVariable String taskId) {
         DownloadTask task = taskMap.get(taskId);
         Map<String, Object> result = new HashMap<>();
-        if (task == null || task.future == null) {
+        if (task == null) {
             result.put("ok", false);
             result.put("message", "任务不存在或已结束");
             return result;
         }
-        // 通过中断线程来暂停下载，具体中断处理在下载服务内部完成。
-        task.status = "paused";
+        // 不在持锁时调用 cancel，避免与工作线程在 synchronized(task) 里交会死锁。
+        synchronized (task) {
+            if ("completed".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务已完成");
+                return result;
+            }
+            if ("failed".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务已结束");
+                return result;
+            }
+            if ("paused".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务已暂停");
+                return result;
+            }
+            if (task.future == null || "created".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务未开始");
+                return result;
+            }
+            if (!"running".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务未开始");
+                return result;
+            }
+        }
         boolean cancelled = task.future.cancel(true);
-        result.put("ok", cancelled);
-        result.put("message", cancelled ? "任务已暂停" : "暂停失败，任务可能已结束");
-        return result;
+        synchronized (task) {
+            if ("completed".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务已完成");
+                return result;
+            }
+            if ("paused".equals(task.status)) {
+                result.put("ok", true);
+                result.put("message", "任务已暂停");
+                return result;
+            }
+            if (cancelled && "running".equals(task.status)) {
+                task.status = "paused";
+                result.put("ok", true);
+                result.put("message", "任务已暂停");
+                return result;
+            }
+            if ("failed".equals(task.status)) {
+                result.put("ok", false);
+                result.put("message", "任务已结束");
+                return result;
+            }
+            result.put("ok", false);
+            result.put("message", "任务未开始");
+            return result;
+        }
     }
 
     @PostMapping("/resume/{taskId}")
@@ -159,15 +208,39 @@ public class DownloadController {
         task.future = seriesExecutor.submit(() -> {
             try {
                 biliService.downloadSelected(task.taskId, task.bvid, task.cids, resumeMode);
-                if ("running".equals(task.status)) {
-                    task.status = "completed";
+                synchronized (task) {
+                    if ("running".equals(task.status)) {
+                        task.status = "completed";
+                    }
                 }
             } catch (Exception e) {
-                if ("running".equals(task.status)) {
-                    task.status = "failed";
+                synchronized (task) {
+                    if (!"running".equals(task.status)) {
+                        return;
+                    }
+                    if (isUserPauseException(e)) {
+                        task.status = "paused";
+                    } else {
+                        task.status = "failed";
+                    }
                 }
             }
         });
+    }
+
+    /** 用户点击暂停导致的中断，不应记为任务失败。 */
+    private static boolean isUserPauseException(Throwable e) {
+        Throwable t = e;
+        while (t != null) {
+            if (t instanceof InterruptedException) {
+                return true;
+            }
+            if (t instanceof RuntimeException && "下载已暂停".equals(t.getMessage())) {
+                return true;
+            }
+            t = t.getCause();
+        }
+        return false;
     }
 
     private static class DownloadTask {

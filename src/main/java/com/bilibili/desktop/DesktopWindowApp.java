@@ -9,6 +9,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.text.FontSmoothingType;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.stage.Stage;
@@ -72,6 +73,8 @@ public class DesktopWindowApp extends Application {
         });
 
         WebView webView = new WebView();
+        // WebView 内嵌 WebKit，默认灰度抗锯齿在 Windows 上易显发虚；LCD 更接近系统浏览器观感
+        webView.setFontSmoothingType(FontSmoothingType.LCD);
         WebEngine engine = webView.getEngine();
         engine.setJavaScriptEnabled(true);
 
