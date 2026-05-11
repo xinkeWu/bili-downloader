@@ -129,11 +129,46 @@
     progress { width: 240px; height: 10px; accent-color: var(--accent); }
     .pval { font-size: 12px; opacity: .85; min-width: 26px; text-align: right; }
     .hidden { display: none !important; }
-    .actions { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .footerInfo { font-size: 12px; opacity: .78; text-align: right; line-height: 1.55; color: rgba(255,255,255,.75); white-space: nowrap; }
+    .actions { margin-top: 10px; display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .footerRight { margin-left: auto; display: flex; align-items: center; }
+    #btnSponsor { padding: 8px 12px; font-size: 12px; border-radius: 12px; }
 
     .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding: 18px; backdrop-filter: blur(6px); }
     .modal { width: min(560px, 100%); border: 1px solid var(--border); border-radius: 14px; background: rgba(16,18,22,.98); padding: 14px; box-shadow: 0 22px 70px rgba(0,0,0,.60); }
+    .modal.modalSponsor { width: min(420px, calc(100vw - 36px)); padding: 12px 14px; }
+    .sponsorBody { display: flex; gap: 14px; align-items: flex-start; justify-content: flex-start; margin-top: 10px; }
+    .sponsorQrCol { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; }
+    .sponsorQrImg {
+      display: block;
+      width: 188px;
+      height: auto;
+      max-height: 260px;
+      object-fit: contain;
+      border-radius: 12px;
+      border: 1px solid rgba(127,127,127,.35);
+      background: #fff;
+    }
+    .sponsorQrPlaceholder {
+      width: 188px;
+      min-height: 160px;
+      box-sizing: border-box;
+      border-radius: 12px;
+      border: 1px dashed rgba(255,255,255,.22);
+      background: rgba(0,0,0,.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      font-size: 11px;
+      line-height: 1.5;
+      color: rgba(255,255,255,.55);
+      text-align: center;
+    }
+    .sponsorAside { flex: 1; min-width: 0; font-size: 12px; line-height: 1.65; color: rgba(255,255,255,.88); }
+    .sponsorAside p { margin: 0 0 10px; }
+    .sponsorAside p:last-child { margin-bottom: 0; }
+    .sponsorAside .sponsorLead { font-weight: 600; color: rgba(255,255,255,.92); }
+    .sponsorAside .sponsorMuted { font-size: 11px; opacity: .72; line-height: 1.55; }
     .modalHead { display:flex; align-items:center; justify-content:space-between; gap: 10px; }
     .modalTitle { font-weight: 600; }
     .qrWrap { display:flex; gap: 14px; align-items:center; justify-content:center; margin-top: 12px; flex-wrap: wrap; padding-left: 24px; }
@@ -207,7 +242,9 @@
           <button id="btnClear">清空</button>
           <button id="btnPause" disabled>暂停</button>
         </div>
-        <div class="footerInfo">作者：Demo　QQ：860417379</div>
+        <div class="footerRight">
+          <button type="button" id="btnSponsor">微信赞助</button>
+        </div>
       </div>
     </div>
   </div>
@@ -361,6 +398,61 @@
       stopPoll();
       const mask = document.getElementById("loginMask");
       if (mask) mask.remove();
+    }
+
+    function closeSponsorModal() {
+      const mask = document.getElementById("sponsorMask");
+      if (mask) mask.remove();
+    }
+
+    function openSponsorModal() {
+      closeSponsorModal();
+      const mask = document.createElement("div");
+      mask.id = "sponsorMask";
+      mask.className = "modalMask";
+      mask.innerHTML = `
+        <div class="modal modalSponsor">
+          <div class="modalHead">
+            <div class="modalTitle">微信赞助</div>
+            <button type="button" id="btnCloseSponsor">关闭</button>
+          </div>
+          <div class="sponsorBody">
+            <div class="sponsorQrCol">
+              <img class="sponsorQrImg hidden" id="sponsorQrImg" alt="微信收款码" />
+              <div class="sponsorQrPlaceholder" id="sponsorQrPlaceholder">加载中…</div>
+            </div>
+            <div class="sponsorAside">
+              <p class="sponsorLead">感谢您的赞赏与支持</p>
+              <p>本项目为个人业余维护，若对你有帮助，欢迎随缘打赏。</p>
+              <p><strong>联系方式</strong><br/>QQ：860417379</p>
+              <p class="sponsorMuted hidden" id="sponsorFileHint">
+                开发者提示：将收款码图片命名为 <code style="opacity:.95;">wechat-sponsor.png</code>，
+                放入 <code style="opacity:.95;">src/main/resources/static/</code> 后重新启动即可显示。
+              </p>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(mask);
+      const img = $("sponsorQrImg");
+      const placeholder = $("sponsorQrPlaceholder");
+      const fileHint = $("sponsorFileHint");
+      img.onload = () => {
+        img.classList.remove("hidden");
+        if (placeholder) placeholder.classList.add("hidden");
+        if (fileHint) fileHint.classList.add("hidden");
+      };
+      img.onerror = () => {
+        img.classList.add("hidden");
+        if (placeholder) {
+          placeholder.textContent = "未检测到收款码图片";
+          placeholder.classList.remove("hidden");
+        }
+        if (fileHint) fileHint.classList.remove("hidden");
+      };
+      img.src = `/bili/wechat-sponsor.png?t=${Date.now()}`;
+      $("btnCloseSponsor").addEventListener("click", closeSponsorModal);
+      mask.addEventListener("click", (e) => { if (e.target === mask) closeSponsorModal(); });
     }
 
     function updateSelInfo() {
@@ -725,6 +817,8 @@
     }
 
     btnSettings.addEventListener("click", () => { openSettingsModal(); });
+
+    $("btnSponsor").addEventListener("click", () => { openSponsorModal(); });
 
     btnLogin.addEventListener("click", async () => {
       const oldText = btnLogin.textContent;
