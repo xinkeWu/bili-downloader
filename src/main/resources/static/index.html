@@ -345,7 +345,7 @@
       toastTimer = setTimeout(() => {
         const x = document.getElementById("toastError");
         if (x) x.remove();
-      }, 6000);
+      }, 3000);
     }
 
     function showInfo(text) {
@@ -362,7 +362,7 @@
       toastTimer = setTimeout(() => {
         const x = document.getElementById("toastInfo");
         if (x) x.remove();
-      }, 6000);
+      }, 3000);
     }
 
     function setAuth(user) {
@@ -662,6 +662,8 @@
         pval.textContent = "✅";
       } else if (status === "paused") {
         pval.textContent = "⏸";
+      } else if (status === "merging") {
+        pval.textContent = "合并中";
       } else {
         pval.textContent = `${p}%`;
       }
@@ -679,7 +681,8 @@
       for (const cid of activeDownloadCids) {
         const p = progressByCid.get(Number(cid));
         if (!p) return true;
-        if (p.status === "downloading" || p.status === "idle") return true;
+        // merging：服务端在 FFmpeg 合并前会发 99%；若此处不视为进行中，会提前 stopSse，收不到最后的 done/100%。
+        if (p.status === "downloading" || p.status === "idle" || p.status === "merging") return true;
       }
       return false;
     }
