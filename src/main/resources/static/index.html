@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>哔哩下载</title>
   <link rel="icon" type="image/x-icon" href="/bili/app.ico"/>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("bili-theme");
+        if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root {
+    :root,
+    [data-theme="dark"] {
       color-scheme: dark;
       --bg: #0b0d10;
       --panel: rgba(18, 20, 24, .92);
@@ -16,6 +25,17 @@
       --text: rgba(255,255,255,.92);
       --accent: #3aa0ff;
       --danger: #ff5a5a;
+    }
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #eef1f6;
+      --panel: rgba(255, 255, 255, .96);
+      --panel2: rgba(248, 250, 252, .98);
+      --border: rgba(0, 0, 0, .10);
+      --muted: rgba(0, 0, 0, .58);
+      --text: rgba(0, 0, 0, .88);
+      --accent: #2b8ce8;
+      --danger: #d93030;
     }
     html, body { height: 100%; }
     body {
@@ -48,7 +68,7 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
-    /* 仅齿轮图标，无按钮底/边框 */
+    /* 齿轮与主题开关：无按钮底/边框，保持透明 */
     .btnIcon {
       appearance: none;
       -webkit-appearance: none;
@@ -83,6 +103,79 @@
     .btnIcon:focus { outline: none; }
     .btnIcon:focus-visible { outline: none; }
     .btnIcon svg { display: block; vertical-align: middle; }
+    .themeToggle {
+      appearance: none;
+      -webkit-appearance: none;
+      border: none;
+      background: transparent;
+      padding: 4px;
+      margin: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .themeToggle:hover,
+    .themeToggle:focus {
+      background: transparent;
+      outline: none;
+    }
+    .themeToggle:focus { outline: none; }
+    .themeToggleTrack {
+      position: relative;
+      width: 52px;
+      height: 26px;
+      border-radius: 999px;
+      background: #2d3648;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 7px;
+      box-sizing: border-box;
+    }
+    [data-theme="light"] .themeToggleTrack { background: #c5ced9; }
+    .themeToggleIcon {
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+      opacity: .45;
+      transition: opacity .2s ease, filter .2s ease;
+    }
+    .themeToggleIcon svg { display: block; }
+    .themeToggleSun { color: #f5c542; }
+    .themeToggleMoon { color: rgba(220, 228, 240, .85); }
+    [data-theme="light"] .themeToggleMoon { color: rgba(70, 82, 100, .75); }
+    .themeToggleThumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #1a2030;
+      transition: transform .22s ease;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .28);
+    }
+    [data-theme="light"] .themeToggleThumb {
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .16);
+    }
+    [data-theme="dark"] .themeToggleThumb,
+    :root:not([data-theme="light"]) .themeToggleThumb {
+      transform: translateX(26px);
+    }
+    [data-theme="light"] .themeToggleSun {
+      opacity: 1;
+      filter: drop-shadow(0 0 3px rgba(245, 197, 66, .75));
+    }
+    [data-theme="dark"] .themeToggleMoon,
+    :root:not([data-theme="light"]) .themeToggleMoon {
+      opacity: 1;
+    }
     .userBox { display:flex; align-items:center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
     .userBox:hover { border-color: rgba(127,127,127,.45); background: rgba(127,127,127,.10); }
     .avatar { width: 24px; height: 24px; border-radius: 999px; border: 1px solid rgba(127,127,127,.35); object-fit: cover; background:#111; }
@@ -221,6 +314,78 @@
     .settingsMsg { font-size: 12px; line-height: 1.2; min-height: 16px; display: inline-flex; align-items: center; }
     .settingsMsg.err { color: #ff7777; }
     .settingsMsg.ok { color: #6fdc8c; }
+
+    [data-theme="light"] body {
+      background:
+        radial-gradient(1200px 600px at 20% 0%, rgba(58,160,255,.07), transparent 55%),
+        radial-gradient(900px 500px at 90% 10%, rgba(160,86,255,.05), transparent 50%),
+        var(--bg);
+    }
+    [data-theme="light"] .card { box-shadow: 0 10px 36px rgba(0, 0, 0, .08); }
+    [data-theme="light"] .btnIcon { color: rgba(0, 0, 0, .55); }
+    [data-theme="light"] .btnIcon:hover,
+    [data-theme="light"] .btnIcon:focus,
+    [data-theme="light"] .btnIcon:focus-visible { color: rgba(0, 0, 0, .82); }
+    [data-theme="light"] .avatar { background: #e8ecf2; }
+    [data-theme="light"] .userMenu {
+      background: rgba(255, 255, 255, .98);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
+    }
+    [data-theme="light"] .userBox:hover { background: rgba(0, 0, 0, .05); }
+    [data-theme="light"] input[type="text"] { background: rgba(0, 0, 0, .04); }
+    [data-theme="light"] input[type="text"]::placeholder { color: rgba(0, 0, 0, .38); }
+    [data-theme="light"] button.inputClear { color: rgba(0, 0, 0, .55); }
+    [data-theme="light"] button.inputClear:hover:not(:disabled) { background: rgba(0, 0, 0, .08); }
+    [data-theme="light"] button { background: rgba(0, 0, 0, .04); }
+    [data-theme="light"] button:hover { background: rgba(0, 0, 0, .08); border-color: rgba(0, 0, 0, .14); }
+    [data-theme="light"] .listHead { background: rgba(0, 0, 0, .03); }
+    [data-theme="light"] th, td { border-bottom-color: rgba(0, 0, 0, .06); }
+    [data-theme="light"] th { color: rgba(0, 0, 0, .55); }
+    [data-theme="light"] td { color: rgba(0, 0, 0, .82); }
+    [data-theme="light"] td small { color: rgba(0, 0, 0, .55); }
+    [data-theme="light"] .modalMask { background: rgba(0, 0, 0, .35); }
+    [data-theme="light"] .modal { background: rgba(255, 255, 255, .98); box-shadow: 0 22px 70px rgba(0, 0, 0, .14); }
+    [data-theme="light"] .sponsorQrPlaceholder {
+      border-color: rgba(0, 0, 0, .18);
+      background: rgba(0, 0, 0, .03);
+      color: rgba(0, 0, 0, .45);
+    }
+    [data-theme="light"] .sponsorAside { color: rgba(0, 0, 0, .78); }
+    [data-theme="light"] .sponsorAside .sponsorLead { color: rgba(0, 0, 0, .88); }
+
+    /* 覆盖全局 button 样式，齿轮与主题开关保持完全透明 */
+    button.btnIcon,
+    button.themeToggle {
+      padding: 4px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    button.btnIcon:hover,
+    button.btnIcon:focus,
+    button.btnIcon:focus-visible,
+    button.themeToggle:hover,
+    button.themeToggle:focus,
+    button.themeToggle:focus-visible {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+    button.themeToggle:active,
+    button.btnIcon:active { transform: none; }
+    [data-theme="light"] button.btnIcon,
+    [data-theme="light"] button.themeToggle,
+    [data-theme="light"] button.btnIcon:hover,
+    [data-theme="light"] button.btnIcon:focus,
+    [data-theme="light"] button.btnIcon:focus-visible,
+    [data-theme="light"] button.themeToggle:hover,
+    [data-theme="light"] button.themeToggle:focus,
+    [data-theme="light"] button.themeToggle:focus-visible {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
   </style>
 </head>
 <body>
@@ -229,6 +394,17 @@
       <div class="topbar">
         <h1>B 站视频集解析 / 下载</h1>
         <div class="auth">
+          <button type="button" id="btnTheme" class="themeToggle" title="切换浅色/深色" aria-label="切换浅色/深色">
+            <span class="themeToggleTrack" aria-hidden="true">
+              <span class="themeToggleIcon themeToggleSun">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v1a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 18a1 1 0 0 1-1-1v-1a1 1 0 1 1 2 0v1a1 1 0 0 1-1 1zM3 12a1 1 0 0 1 1-1h1a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1zm17 0a1 1 0 0 1 1-1h1a1 1 0 0 1 0 2h-1a1 1 0 0 1-1-1zM5.64 5.64a1 1 0 0 1 1.41 0l.71.71a1 1 0 1 1-1.41 1.41l-.71-.71a1 1 0 0 1 0-1.41zm12.2 12.2a1 1 0 0 1 1.41 0l.71.71a1 1 0 0 1-1.41 1.41l-.71-.71a1 1 0 0 1 0-1.41zM5.64 18.36a1 1 0 0 1 0-1.41l.71-.71a1 1 0 0 1 1.41 1.41l-.71.71a1 1 0 0 1-1.41 0zm12.2-12.2a1 1 0 0 1 0-1.41l.71-.71a1 1 0 1 1 1.41 1.41l-.71.71a1 1 0 0 1-1.41 0z"/></svg>
+              </span>
+              <span class="themeToggleThumb"></span>
+              <span class="themeToggleIcon themeToggleMoon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+              </span>
+            </span>
+          </button>
           <button type="button" id="btnSettings" class="btnIcon" title="下载目录设置" aria-label="下载目录设置">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.31-.08.63-.08.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
           </button>
@@ -301,7 +477,27 @@
     const btnClear = $("btnClear");
     const btnInputClear = $("btnInputClear");
     const btnSettings = $("btnSettings");
+    const btnTheme = $("btnTheme");
     const btnLogin = $("btnLogin");
+    const THEME_KEY = "bili-theme";
+
+    function getTheme() {
+      return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    }
+
+    function setTheme(theme) {
+      if (theme === "light") {
+        document.documentElement.setAttribute("data-theme", "light");
+      } else {
+        document.documentElement.removeAttribute("data-theme");
+      }
+      try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+    }
+
+    btnTheme.addEventListener("click", () => {
+      setTheme(getTheme() === "dark" ? "light" : "dark");
+    });
+
     const btnLogout = $("btnLogout");
     const userBox = $("userBox");
     const userMenu = $("userMenu");
@@ -487,7 +683,7 @@
             <div class="sponsorAside">
               <p class="sponsorLead">感谢您的赞赏与支持</p>
               <p>本软件为个人业余维护，免费无广告，代码开源；若对你有帮助，欢迎随缘打赏。</p>
-              <p><strong>联系方式</strong><br/>QQ：860417379</p>
+              <p><strong>联系方式</strong><br/>微信：codewxk<br/>QQ：860417379</p>
               <p class="sponsorMuted hidden" id="sponsorFileHint">
                 开发者提示：将收款码图片命名为 <code style="opacity:.95;">wechat-sponsor.png</code>，
                 放入 <code style="opacity:.95;">src/main/resources/static/</code> 后重新启动即可显示。
