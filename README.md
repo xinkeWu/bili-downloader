@@ -137,13 +137,54 @@ ffmpeg -version
 - **多个 ffmpeg 冲突**：用 `where ffmpeg`（Windows）确认实际使用的路径，确保是你期望的那一个。
 
 ## 创建安装包
-### windows（exe）
-1. 具备环境：Maven 、 JDK 26+ 、 WiX Toolset 3.11+
-2. 在项目根目录 PowerShell 执行：
+
+### Windows
+
+**环境要求：** Maven、JDK 26+、WiX Toolset 3.11+
+
+在项目根目录 PowerShell 执行（默认打 **MSI**，推荐分发）：
+
 ```powershell
-.\build-windows.ps1 -Type exe -Name BiliDownloader -Version 1.0.0 -JdkHome "C:\Program Files\Java\jdk-26"
+.\build-windows.ps1 -Name BiliDownloader -Version 1.0.0 -JdkHome "C:\Program Files\Java\jdk-26"
 ```
-3. 产物在 dist\ 目录
+
+产物在 `dist\` 目录。
+
+**打包时报「无法解锁 BiliDownloader.exe」：**
+
+说明 `%TEMP%\jdk.jpackage*\` 下的 exe 被占用。先关闭正在运行的 BiliDownloader 和本项目的 `mvn`/`java` 进程，再重新执行打包脚本（脚本会自动结束相关进程并重试）。仍失败时可重启电脑，或暂时关闭杀毒软件对 `%TEMP%` 的实时扫描。
+
+| 类型 | 命令 | 说明 |
+|------|------|------|
+| **msi**（默认） | `.\build-windows.ps1` | 推荐。卸载信息由 Windows Installer 正确缓存，控制面板可正常卸载。 |
+| **exe** | `.\build-windows.ps1 -Type exe` | 安装时会把 `main.msi` 解压到 `%TEMP%`；若临时目录被清理，过段时间在控制面板卸载会提示找不到 `main.msi`。分发时请提醒用户保留原始安装包，或改用 MSI。 |
+| **app-image** | `.\build-windows.ps1 -Type app-image` | 绿色目录，无需安装/卸载，直接删除文件夹即可。 |
+
+**EXE 卸载失败 / MSI 安装时报错「network resource unavailable」：**
+
+安装 MSI 时若状态显示 `Removing applications`，说明系统检测到**旧版已安装**（通常是之前用 EXE 装的），要先卸旧版才能装新版。EXE 安装时把 `main.msi` 记在 `%TEMP%` 里，临时目录被清理后，卸旧版会失败，新 MSI 也就装不上。
+
+处理步骤（按顺序尝试）：
+
+1. **取消**当前安装对话框
+2. 若还留着当初的 **EXE 安装包**，在 PowerShell 执行：
+   ```powershell
+   & "D:\path\to\BiliDownloader-1.0.0.exe" uninstall
+   ```
+3. 若 EXE 已丢失：
+   - 关闭正在运行的 BiliDownloader
+   - 手动删除安装目录（默认 `C:\Program Files\BiliDownloader`）
+   - 运行 [微软安装/卸载疑难解答](https://support.microsoft.com/help/17588)，选择卸载残留的 BiliDownloader
+4. 清理完成后，**重新双击 MSI** 安装
+
+也可用 PowerShell 确认是否还有残留注册：
+
+```powershell
+Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*,
+  HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -like '*Bili*' } |
+  Select-Object DisplayName, InstallLocation, UninstallString
+```
 
 ## 免责声明
 本项目仅供学习与个人研究使用，请遵守相关法律法规与平台规则。下载内容的版权归原作者/平台所有。
