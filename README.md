@@ -147,6 +147,9 @@ ffmpeg -version
 ```powershell
 .\build-windows.ps1 -Name BiliDownloader -Version 1.0.0 -JdkHome "C:\Program Files\Java\jdk-26"
 ```
+```powershell
+.\build-windows.ps1 -Type exe -Name BiliDownloader -Version 1.0.0 -JdkHome "C:\Program Files\Java\jdk-26"
+```
 
 产物在 `dist\` 目录。
 
