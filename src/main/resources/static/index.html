@@ -337,9 +337,73 @@
     .toast { position: fixed; right: 18px; bottom: 18px; z-index: 9999; max-width: min(460px, calc(100vw - 36px)); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(198,40,40,.55); background: rgba(48,16,16,.95); color: #ffd7d7; font-size: 12px; line-height: 1.5; white-space: pre-wrap; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
     .toast.ok { border-color: rgba(46,125,50,.55); background: rgba(12,40,18,.95); color: #c8f5d0; }
     .settingsRow { margin-top: 12px; }
-    .settingsRow label { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
+    .settingsRow > label:not(.settingsSwitch) { display: block; font-size: 12px; opacity: .85; margin-bottom: 6px; }
     .settingsRow input[type="text"] { width: 100%; box-sizing: border-box; }
-    .settingsHint { font-size: 11px; opacity: .65; margin-top: 8px; line-height: 1.5; }
+    .settingsHint { font-size: 11px; opacity: .65; margin-top: 4px; line-height: 1.5; }
+    .settingsSwitchRow {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .settingsSwitchRow .settingsSwitchLabel { flex: 1; min-width: 0; }
+    .settingsSwitchRow .settingsSwitchLabel > label {
+      display: block;
+      font-size: 12px;
+      opacity: .85;
+      margin-bottom: 0;
+      cursor: pointer;
+    }
+    .settingsSwitch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin: 2px 0 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .settingsSwitch input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      pointer-events: none;
+    }
+    .settingsSwitchTrack {
+      position: relative;
+      display: block;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: rgba(127,127,127,.35);
+      overflow: hidden;
+      transition: background .2s ease;
+    }
+    .settingsSwitchThumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.22);
+      transition: left .2s ease, transform .2s ease;
+    }
+    .settingsSwitch input:checked + .settingsSwitchTrack {
+      background: var(--accent);
+    }
+    .settingsSwitch input:checked + .settingsSwitchTrack .settingsSwitchThumb {
+      left: 23px;
+    }
+    [data-theme="light"] .settingsSwitchTrack {
+      background: rgba(0, 0, 0, .18);
+    }
     .settingsMsg { font-size: 12px; line-height: 1.2; min-height: 16px; display: inline-flex; align-items: center; }
     .settingsMsg.err { color: #ff7777; }
     .settingsMsg.ok { color: #6fdc8c; }
@@ -469,7 +533,7 @@
               </span>
             </span>
           </button>
-          <span id="btnSettings" class="btnIcon" role="button" tabindex="0" title="下载目录设置" aria-label="下载目录设置">
+          <span id="btnSettings" class="btnIcon" role="button" tabindex="0" title="设置" aria-label="设置">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.31-.08.63-.08.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
           </span>
           <button id="btnLogin">扫码登录</button>
@@ -1162,12 +1226,23 @@
       mask.innerHTML = `
         <div class="modal">
           <div class="modalHead">
-            <div class="modalTitle">下载目录</div>
+            <div class="modalTitle">设置</div>
             <button type="button" id="btnCloseSettings">关闭</button>
           </div>
           <div class="settingsRow">
-            <label for="settingDownloadPath">保存路径（本地目录地址）</label>
+            <label for="settingDownloadPath">保存路径（<span class="settingsHint">本地目录地址</span>）</label>
             <input type="text" id="settingDownloadPath" placeholder="例如 D:/data" />
+          </div>
+          <div class="settingsRow settingsSwitchRow">
+            <div class="settingsSwitchLabel">
+              <label for="settingVideoPrefix">文件名加 P 号前缀（<span class="settingsHint">开启后保存为 P1.标题.mp4；关闭则为 标题.mp4</span>）</label>
+              <label class="settingsSwitch" title="文件名加 P 号前缀">
+                <input type="checkbox" id="settingVideoPrefix" />
+                <span class="settingsSwitchTrack" aria-hidden="true">
+                  <span class="settingsSwitchThumb"></span>
+                </span>
+              </label>
+            </div>
           </div>
           <div class="settingsRow" style="display:flex; gap:8px; margin-top:14px;">
             <button type="button" id="btnSaveSettings">保存</button>
@@ -1179,15 +1254,24 @@
       $("btnCloseSettings").addEventListener("click", closeSettingsModal);
       mask.addEventListener("click", (e) => { if (e.target === mask) closeSettingsModal(); });
       let originalPath = "";
+      let originalPrefix = false;
       try {
-        const res = await fetch(`/bili/settings/download-path`, { method: "GET" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        originalPath = (data.path || "").trim();
+        const [pathRes, prefixRes] = await Promise.all([
+          fetch(`/bili/settings/download-path`, { method: "GET" }),
+          fetch(`/bili/settings/video-prefix`, { method: "GET" })
+        ]);
+        if (!pathRes.ok) throw new Error(`HTTP ${pathRes.status}`);
+        const pathData = await pathRes.json();
+        originalPath = (pathData.path || "").trim();
         $("settingDownloadPath").value = originalPath;
+        if (prefixRes.ok) {
+          const prefixData = await prefixRes.json();
+          originalPrefix = !!prefixData.prefix;
+          $("settingVideoPrefix").checked = originalPrefix;
+        }
       } catch (e) {
         $("settingDownloadPath").value = "";
-        showError(`读取下载目录失败，请检查目录资源`);
+        showError(`读取设置失败，请稍后重试`);
       }
       const setSettingsMsg = (text, type) => {
         const el = $("settingSaveMsg");
@@ -1199,43 +1283,68 @@
       $("btnSaveSettings").addEventListener("click", async () => {
         setSettingsMsg("", "");
         const path = ($("settingDownloadPath").value || "").trim();
+        const prefix = !!$("settingVideoPrefix").checked;
         if (!path) {
           setSettingsMsg("请填写下载目录路径", "err");
           return;
         }
-        if (path === originalPath) {
+        const pathChanged = path !== originalPath;
+        const prefixChanged = prefix !== originalPrefix;
+        if (!pathChanged && !prefixChanged) {
           closeSettingsModal();
           return;
         }
         try {
-          let downloadRunning = taskRunning;
-          const runningRes = await fetch(`/bili/task/running`, { method: "GET" });
-          if (runningRes.ok) {
-            const runningData = await runningRes.json();
-            if (runningData && runningData.running) downloadRunning = true;
-          }
-          if (downloadRunning) {
-            setSettingsMsg("正在下载任务，无法更换目录！", "err");
-            return;
-          }
-          const res = await fetch(`/bili/settings/download-path`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ path })
-          });
-          if (!res.ok) {
-            const t = await res.text();
-            try {
-              const obj = JSON.parse(t || "{}");
-              throw new Error(obj.message || obj.error || `HTTP ${res.status}`);
-            } catch (_) {
-              throw new Error(t || `HTTP ${res.status}`);
+          if (pathChanged) {
+            let downloadRunning = taskRunning;
+            const runningRes = await fetch(`/bili/task/running`, { method: "GET" });
+            if (runningRes.ok) {
+              const runningData = await runningRes.json();
+              if (runningData && runningData.running) downloadRunning = true;
+            }
+            if (downloadRunning) {
+              setSettingsMsg("正在下载任务，无法更换目录！", "err");
+              return;
+            }
+            const res = await fetch(`/bili/settings/download-path`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path })
+            });
+            if (!res.ok) {
+              const t = await res.text();
+              try {
+                const obj = JSON.parse(t || "{}");
+                throw new Error(obj.message || obj.error || `HTTP ${res.status}`);
+              } catch (_) {
+                throw new Error(t || `HTTP ${res.status}`);
+              }
             }
           }
+          if (prefixChanged) {
+            const res = await fetch(`/bili/settings/video-prefix`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ prefix })
+            });
+            if (!res.ok) {
+              const t = await res.text();
+              try {
+                const obj = JSON.parse(t || "{}");
+                throw new Error(obj.message || obj.error || `HTTP ${res.status}`);
+              } catch (_) {
+                throw new Error(t || `HTTP ${res.status}`);
+              }
+            }
+          }
+          originalPath = path;
+          originalPrefix = prefix;
           setSettingsMsg("保存成功", "ok");
+          showInfo("保存成功");
           closeSettingsModal();
         } catch (e) {
-          setSettingsMsg(`保存失败：${e.message}`, "err");
+          setSettingsMsg("保存失败", "err");
+          showError("保存失败");
         }
       });
     }

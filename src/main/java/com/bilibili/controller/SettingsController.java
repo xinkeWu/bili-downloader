@@ -2,8 +2,10 @@ package com.bilibili.controller;
 
 import com.bilibili.service.DownloadPathService;
 import com.bilibili.service.ThemeService;
+import com.bilibili.service.VideoPrefixService;
 import com.bilibili.web.dto.DownloadPathSetting;
 import com.bilibili.web.dto.ThemeSetting;
+import com.bilibili.web.dto.VideoPrefixSetting;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,6 +26,23 @@ public class SettingsController {
     private DownloadController downloadController;
     @Resource
     private ThemeService themeService;
+    @Resource
+    private VideoPrefixService videoPrefixService;
+
+    @GetMapping("/video-prefix")
+    public VideoPrefixSetting getVideoPrefix() {
+        return new VideoPrefixSetting(videoPrefixService.isPrefix());
+    }
+
+    @PostMapping("/video-prefix")
+    public VideoPrefixSetting setVideoPrefix(@RequestBody VideoPrefixSetting body) {
+        try {
+            videoPrefixService.setPrefix(body.isPrefix());
+            return new VideoPrefixSetting(videoPrefixService.isPrefix());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+        }
+    }
 
     @GetMapping("/theme")
     public ThemeSetting getTheme() {

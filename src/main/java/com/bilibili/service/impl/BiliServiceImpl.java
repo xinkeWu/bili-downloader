@@ -2,6 +2,7 @@ package com.bilibili.service.impl;
 
 import com.bilibili.service.BiliService;
 import com.bilibili.service.DownloadPathService;
+import com.bilibili.service.VideoPrefixService;
 import com.bilibili.util.FfmpegUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,8 +44,9 @@ public class BiliServiceImpl implements BiliService {
     private String userAgent;
     @Value("${request.referer}")
     private String referer;
-    @Value("${video.prefix}")
-    private boolean prefix;
+
+    @Resource
+    private VideoPrefixService videoPrefixService;
 
     @Resource
     private OkHttpClient client;
@@ -96,7 +98,7 @@ public class BiliServiceImpl implements BiliService {
             long cid = page.get("cid").asLong();
             String part = page.get("part").asText();
 
-            String partName = prefix  ? ("P" + index + "." + sanitize(part)) : sanitize(part);
+            String partName = videoPrefixService.isPrefix() ? ("P" + index + "." + sanitize(part)) : sanitize(part);
             String mp4Path = videoDir + "/" + partName + ".mp4";
             File mp4 = new File(mp4Path);
 
@@ -190,7 +192,7 @@ public class BiliServiceImpl implements BiliService {
             String part = page.get("part").asText();
 
             boolean selected = cidSet.contains(cid);
-            String partName = prefix ? ("P" + index + "." + sanitize(part)) : sanitize(part);
+            String partName = videoPrefixService.isPrefix() ? ("P" + index + "." + sanitize(part)) : sanitize(part);
             index++;
 
             if (!selected) {
