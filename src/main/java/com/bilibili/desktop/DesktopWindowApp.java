@@ -29,8 +29,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
 
@@ -60,6 +58,15 @@ public class DesktopWindowApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        try {
+            startApp(stage);
+        } catch (Throwable t) {
+            DesktopCrashLog.write("DesktopWindowApp.start failed", t);
+            showStartupErrorAndExit("应用启动失败", t);
+        }
+    }
+
+    private void startApp(Stage stage) {
         this.primaryStage = stage;
         // Keep app alive when the main window is hidden to tray.
         Platform.setImplicitExit(false);
@@ -71,10 +78,11 @@ public class DesktopWindowApp extends Application {
             event.consume();
             hideToBackground();
         });
+        DesktopSingleInstance.startSignalServer(this::showMainWindow);
 
         WebView webView = new WebView();
-        // WebView 内嵌 WebKit，默认灰度抗锯齿在 Windows 上易显发虚；LCD 更接近系统浏览器观感
-        webView.setFontSmoothingType(FontSmoothingType.LCD);
+        // 半透明文字 + LCD 在 WebView 内易叠影/发虚；灰度抗锯齿更稳（JDK-8311492）
+        webView.setFontSmoothingType(FontSmoothingType.GRAY);
         WebEngine engine = webView.getEngine();
         engine.setJavaScriptEnabled(true);
 
@@ -253,18 +261,11 @@ public class DesktopWindowApp extends Application {
     }
 
     private String startSpringAndGetUrl() {
-        // Use random port to avoid conflicts
-        Map<String, Object> props = new HashMap<>();
-        props.put("server.port", "0");
-        // browser auto-open is not needed for desktop shell
-        props.put("bili.autoOpenBrowser", "false");
-
-        // Desktop 模式内嵌一个本地 Spring 服务，供 WebView 访问。
+        // 固定 60001：WebView localStorage 按 origin(含端口) 隔离；单实例避免端口冲突
         spring = new SpringApplicationBuilder(BiliApplication.class)
                 .web(WebApplicationType.SERVLET)
                 .headless(false)
-                .properties(props)
-                .run();
+                .run("--server.port=60001", "--bili.autoOpenBrowser=false");
 
         Environment env = spring.getEnvironment();
         String portStr = env.getProperty("local.server.port");
@@ -277,8 +278,12 @@ public class DesktopWindowApp extends Application {
     }
 
     private void showStartupErrorAndExit(String title, Throwable err) {
+        String detail = err == null ? "" : (err.getClass().getSimpleName() + ": " + err.getMessage());
+        DesktopCrashLog.write(title + (detail.isEmpty() ? "" : (" " + detail)), err);
         Alert alert = new Alert(Alert.AlertType.ERROR,
-                (err == null ? "" : (err.getClass().getSimpleName() + ": " + err.getMessage())),
+                detail.isEmpty()
+                        ? ("日志：" + DesktopCrashLog.logPath())
+                        : (detail + "\n\n日志：" + DesktopCrashLog.logPath()),
                 ButtonType.OK);
         alert.setTitle(title);
         alert.setHeaderText(title);

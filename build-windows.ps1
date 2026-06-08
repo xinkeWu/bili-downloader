@@ -196,6 +196,26 @@ if ($Type -eq "msi") {
   }
 }
 
+$jvmOpenArgs = @(
+  "--add-opens=java.base/java.lang=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+  "--add-opens=java.base/java.io=ALL-UNNAMED",
+  "--add-opens=java.base/java.util=ALL-UNNAMED",
+  "--add-opens=java.base/java.text=ALL-UNNAMED",
+  "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+  "--add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED",
+  "--add-opens=javafx.web/com.sun.webkit=ALL-UNNAMED",
+  "--add-opens=javafx.web/com.sun.javafx.webkit=ALL-UNNAMED"
+)
+$javaOptionsArgs = @(
+  "--java-options", "-Dfile.encoding=UTF-8",
+  "--java-options", "-Dbili.ffmpeg=ffmpeg.exe"
+)
+foreach ($open in $jvmOpenArgs) {
+  $javaOptionsArgs += @("--java-options", $open)
+}
+
 Invoke-JpackageWithRetry -AppName $Name -Runner {
   & $jpackageExe `
     --type $Type `
@@ -210,8 +230,7 @@ Invoke-JpackageWithRetry -AppName $Name -Runner {
     --resource-dir (Join-Path $PSScriptRoot "packaging\windows\resources") `
     $winCodepageArgs `
     $(if (Test-Path $icon) { @("--icon", $icon) } else { @() }) `
-    --java-options "-Dfile.encoding=UTF-8" `
-    --java-options "-Dbili.ffmpeg=ffmpeg.exe" `
+    @javaOptionsArgs `
     $windowsInstallerArgs `
     $winUpgradeArgs
 }

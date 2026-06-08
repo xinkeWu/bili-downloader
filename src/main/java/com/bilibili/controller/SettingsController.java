@@ -1,7 +1,9 @@
 package com.bilibili.controller;
 
 import com.bilibili.service.DownloadPathService;
+import com.bilibili.service.ThemeService;
 import com.bilibili.web.dto.DownloadPathSetting;
+import com.bilibili.web.dto.ThemeSetting;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,6 +22,25 @@ public class SettingsController {
     private DownloadPathService downloadPathService;
     @Resource
     private DownloadController downloadController;
+    @Resource
+    private ThemeService themeService;
+
+    @GetMapping("/theme")
+    public ThemeSetting getTheme() {
+        return new ThemeSetting(themeService.getTheme());
+    }
+
+    @PostMapping("/theme")
+    public ThemeSetting setTheme(@RequestBody ThemeSetting body) {
+        try {
+            themeService.setTheme(body.getTheme());
+            return new ThemeSetting(themeService.getTheme());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+        }
+    }
 
     @GetMapping("/download-path")
     public DownloadPathSetting getDownloadPath() {

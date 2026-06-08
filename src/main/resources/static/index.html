@@ -21,7 +21,7 @@
       --panel: rgba(18, 20, 24, .92);
       --panel2: rgba(26, 28, 33, .92);
       --border: rgba(255,255,255,.10);
-      --muted: rgba(255,255,255,.72);
+      --muted: #b0b5be;
       --text: rgba(255,255,255,.92);
       --accent: #3aa0ff;
       --danger: #ff5a5a;
@@ -32,7 +32,7 @@
       --panel: rgba(255, 255, 255, .96);
       --panel2: rgba(248, 250, 252, .98);
       --border: rgba(0, 0, 0, .10);
-      --muted: rgba(0, 0, 0, .58);
+      --muted: #64708b;
       --text: rgba(0, 0, 0, .88);
       --accent: #2b8ce8;
       --danger: #d93030;
@@ -49,8 +49,8 @@
         var(--bg);
       color: var(--text);
       line-height: 1.55;
-      -webkit-font-smoothing: subpixel-antialiased;
-      text-rendering: auto;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
     }
     /* JavaFX WebView 有时会对“特殊标点/字重”产生异常回退，尽量保持保守设置 */
     *, *::before, *::after {
@@ -89,14 +89,16 @@
       justify-content: center;
       cursor: pointer;
       transform-origin: center center;
+      -webkit-tap-highlight-color: transparent;
     }
     .btnIcon:hover,
     .btnIcon:focus,
-    .btnIcon:focus-visible {
+    .btnIcon:focus-visible,
+    .btnIcon:active {
       color: rgba(255,255,255,.95);
       animation: gear-spin 0.5s ease-out 1;
       background: transparent !important;
-      border-color: transparent !important;
+      border: none !important;
       box-shadow: none !important;
       outline: none !important;
     }
@@ -205,31 +207,50 @@
     .inputWrap > input[type="text"] {
       width: 100%;
       box-sizing: border-box;
-      padding-right: 40px;
+      padding-right: 34px;
     }
     button.inputClear {
       position: absolute;
-      right: 8px;
+      right: 10px;
       top: 50%;
       transform: translateY(-50%);
-      width: 26px;
-      height: 26px;
+      width: 18px;
+      height: 18px;
+      min-width: 18px;
       padding: 0;
-      border-radius: 999px;
-      font-size: 18px;
-      line-height: 1;
+      margin: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      font-size: 0;
+      line-height: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      opacity: .72;
-      color: rgba(255,255,255,.85);
+      opacity: .45;
+      color: rgba(255,255,255,.75);
+      cursor: pointer;
+      transition: opacity .15s ease, background .15s ease, color .15s ease;
+    }
+    button.inputClear svg {
+      display: block;
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
     }
     button.inputClear:hover:not(:disabled) {
-      opacity: 1;
+      opacity: .9;
+      color: rgba(255,255,255,.92);
+      background: rgba(255,255,255,.10);
+      border: none;
+    }
+    button.inputClear:active:not(:disabled) {
+      transform: translateY(-50%);
       background: rgba(255,255,255,.14);
     }
     button.inputClear:disabled {
-      opacity: .35;
+      opacity: .28;
       cursor: not-allowed;
     }
     button {
@@ -244,7 +265,15 @@
     button:hover { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.16); }
     button:active { transform: translateY(1px); }
     button:disabled { opacity: .6; cursor: not-allowed; }
-    .muted { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .muted {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+      margin-top: 8px;
+      letter-spacing: 0;
+      font-family: "Microsoft YaHei", "Microsoft YaHei UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
     .err { color: var(--danger); white-space: pre-wrap; }
     .title { margin: 14px 0 8px; font-weight: 600; }
     .list { margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel2); }
@@ -325,7 +354,26 @@
     [data-theme="light"] .btnIcon { color: rgba(0, 0, 0, .55); }
     [data-theme="light"] .btnIcon:hover,
     [data-theme="light"] .btnIcon:focus,
-    [data-theme="light"] .btnIcon:focus-visible { color: rgba(0, 0, 0, .82); }
+    [data-theme="light"] .btnIcon:focus-visible,
+    [data-theme="light"] .btnIcon:active {
+      color: rgba(0, 0, 0, .82);
+      background: transparent !important;
+      background-color: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    #btnSettings,
+    #btnSettings:hover,
+    #btnSettings:focus,
+    #btnSettings:focus-visible,
+    #btnSettings:active {
+      background: transparent !important;
+      background-color: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+      -webkit-tap-highlight-color: transparent;
+    }
     [data-theme="light"] .avatar { background: #e8ecf2; }
     [data-theme="light"] .userMenu {
       background: rgba(255, 255, 255, .98);
@@ -334,8 +382,12 @@
     [data-theme="light"] .userBox:hover { background: rgba(0, 0, 0, .05); }
     [data-theme="light"] input[type="text"] { background: rgba(0, 0, 0, .04); }
     [data-theme="light"] input[type="text"]::placeholder { color: rgba(0, 0, 0, .38); }
-    [data-theme="light"] button.inputClear { color: rgba(0, 0, 0, .55); }
-    [data-theme="light"] button.inputClear:hover:not(:disabled) { background: rgba(0, 0, 0, .08); }
+    [data-theme="light"] button.inputClear { color: rgba(0, 0, 0, .42); }
+    [data-theme="light"] button.inputClear:hover:not(:disabled) {
+      color: rgba(0, 0, 0, .68);
+      background: rgba(0, 0, 0, .06);
+    }
+    [data-theme="light"] button.inputClear:active:not(:disabled) { background: rgba(0, 0, 0, .10); }
     [data-theme="light"] button { background: rgba(0, 0, 0, .04); }
     [data-theme="light"] button:hover { background: rgba(0, 0, 0, .08); border-color: rgba(0, 0, 0, .14); }
     [data-theme="light"] .listHead { background: rgba(0, 0, 0, .03); }
@@ -353,8 +405,7 @@
     [data-theme="light"] .sponsorAside { color: rgba(0, 0, 0, .78); }
     [data-theme="light"] .sponsorAside .sponsorLead { color: rgba(0, 0, 0, .88); }
 
-    /* 覆盖全局 button 样式，齿轮与主题开关保持完全透明 */
-    button.btnIcon,
+    /* 覆盖全局 button 样式，主题开关保持完全透明 */
     button.themeToggle {
       padding: 4px;
       border: none;
@@ -362,29 +413,42 @@
       background: transparent;
       box-shadow: none;
     }
-    button.btnIcon:hover,
-    button.btnIcon:focus,
-    button.btnIcon:focus-visible,
     button.themeToggle:hover,
     button.themeToggle:focus,
-    button.themeToggle:focus-visible {
-      background: transparent;
-      border: none;
-      box-shadow: none;
+    button.themeToggle:focus-visible,
+    button.themeToggle:active {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
-    button.themeToggle:active,
-    button.btnIcon:active { transform: none; }
-    [data-theme="light"] button.btnIcon,
+    button.themeToggle:active { transform: none; }
     [data-theme="light"] button.themeToggle,
-    [data-theme="light"] button.btnIcon:hover,
-    [data-theme="light"] button.btnIcon:focus,
-    [data-theme="light"] button.btnIcon:focus-visible,
     [data-theme="light"] button.themeToggle:hover,
     [data-theme="light"] button.themeToggle:focus,
-    [data-theme="light"] button.themeToggle:focus-visible {
-      background: transparent;
-      border: none;
-      box-shadow: none;
+    [data-theme="light"] button.themeToggle:focus-visible,
+    [data-theme="light"] button.themeToggle:active {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+    }
+
+    button.inputClear {
+      background: transparent !important;
+    }
+    button.inputClear:hover:not(:disabled),
+    button.inputClear:active:not(:disabled) {
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+      padding: 0;
+    }
+    [data-theme="light"] button.inputClear:hover:not(:disabled),
+    [data-theme="light"] button.inputClear:active:not(:disabled) {
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
     }
   </style>
 </head>
@@ -405,9 +469,9 @@
               </span>
             </span>
           </button>
-          <button type="button" id="btnSettings" class="btnIcon" title="下载目录设置" aria-label="下载目录设置">
+          <span id="btnSettings" class="btnIcon" role="button" tabindex="0" title="下载目录设置" aria-label="下载目录设置">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.31-.08.63-.08.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-          </button>
+          </span>
           <button id="btnLogin">扫码登录</button>
           <div id="userBox" class="userBox hidden">
             <img id="avatar" class="avatar" alt="avatar" referrerpolicy="no-referrer" />
@@ -423,17 +487,15 @@
       <div class="row">
         <div class="inputWrap">
           <input id="input" type="text" placeholder="粘贴 B 站视频链接或 BV 号（例如：BV1... 或 https://www.bilibili.com/video/BV...）" />
-          <button type="button" id="btnInputClear" class="inputClear hidden" title="清除" aria-label="清除链接或 BV 号">×</button>
+          <button type="button" id="btnInputClear" class="inputClear hidden" title="清除" aria-label="清除链接或 BV 号">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
         </div>
         <button id="btnParse">解析</button>
         <button id="btnDownload" disabled>开始下载</button>
       </div>
 
-      <div class="muted">
-        说明：
-        先粘贴链接或 BV 号，点击 "解析" 列出整个视频集。
-        勾选要下载的视频后点击 "开始下载" 提交任务并下载到本地（登录后可享受高清画质）。
-      </div>
+      <div class="muted">说明：先粘贴链接或 BV 号，点击「解析」列出整个视频集。勾选要下载的视频后点击「开始下载」提交任务并下载到本地（登录后可享受高清画质）。</div>
 
       <div class="title" id="seriesTitle" style="display:none;"></div>
       <div class="list" id="listWrap" style="display:none;">
@@ -485,17 +547,54 @@
       return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
     }
 
-    function setTheme(theme) {
+    function applyThemeToDom(theme) {
       if (theme === "light") {
         document.documentElement.setAttribute("data-theme", "light");
       } else {
         document.documentElement.removeAttribute("data-theme");
       }
+    }
+
+    async function persistThemeToServer(theme) {
+      try {
+        await fetch(`/bili/settings/theme`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme })
+        });
+      } catch (e) {}
+    }
+
+    function setTheme(theme, persist) {
+      if (theme !== "light" && theme !== "dark") return;
+      applyThemeToDom(theme);
       try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+      if (persist !== false) {
+        persistThemeToServer(theme);
+      }
+    }
+
+    async function initTheme() {
+      try {
+        const res = await fetch(`/bili/settings/theme`, { method: "GET" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.theme === "light" || data.theme === "dark") {
+            setTheme(data.theme, false);
+            return;
+          }
+        }
+      } catch (e) {}
+      try {
+        const cached = localStorage.getItem(THEME_KEY);
+        if (cached === "light" || cached === "dark") {
+          setTheme(cached, false);
+        }
+      } catch (e) {}
     }
 
     btnTheme.addEventListener("click", () => {
-      setTheme(getTheme() === "dark" ? "light" : "dark");
+      setTheme(getTheme() === "dark" ? "light" : "dark", true);
     });
 
     const btnLogout = $("btnLogout");
@@ -815,8 +914,6 @@
       btnParse.disabled = !canParse;
       btnDownload.disabled = !canDownload;
       btnClear.disabled = !canClear;
-      // Download path should not be changed while a download task is running.
-      btnSettings.disabled = taskRunning;
       const hasInputChars = input.value.length > 0;
       btnInputClear.classList.toggle("hidden", !hasInputChars);
       btnInputClear.disabled = !hasInputChars || taskRunning || isParsing || isSubmitting;
@@ -1081,14 +1178,16 @@
       document.body.appendChild(mask);
       $("btnCloseSettings").addEventListener("click", closeSettingsModal);
       mask.addEventListener("click", (e) => { if (e.target === mask) closeSettingsModal(); });
+      let originalPath = "";
       try {
         const res = await fetch(`/bili/settings/download-path`, { method: "GET" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        $("settingDownloadPath").value = data.path || "";
+        originalPath = (data.path || "").trim();
+        $("settingDownloadPath").value = originalPath;
       } catch (e) {
         $("settingDownloadPath").value = "";
-        showError(`读取下载目录失败：${e.message}`);
+        showError(`读取下载目录失败，请检查目录资源`);
       }
       const setSettingsMsg = (text, type) => {
         const el = $("settingSaveMsg");
@@ -1104,14 +1203,20 @@
           setSettingsMsg("请填写下载目录路径", "err");
           return;
         }
+        if (path === originalPath) {
+          closeSettingsModal();
+          return;
+        }
         try {
+          let downloadRunning = taskRunning;
           const runningRes = await fetch(`/bili/task/running`, { method: "GET" });
           if (runningRes.ok) {
             const runningData = await runningRes.json();
-            if (runningData && runningData.running) {
-              setSettingsMsg("当前存在下载任务", "err");
-              return;
-            }
+            if (runningData && runningData.running) downloadRunning = true;
+          }
+          if (downloadRunning) {
+            setSettingsMsg("正在下载任务，无法更换目录！", "err");
+            return;
           }
           const res = await fetch(`/bili/settings/download-path`, {
             method: "POST",
@@ -1135,7 +1240,18 @@
       });
     }
 
-    btnSettings.addEventListener("click", () => { openSettingsModal(); });
+    btnSettings.addEventListener("mousedown", (e) => e.preventDefault());
+    btnSettings.addEventListener("click", () => {
+      openSettingsModal();
+      btnSettings.blur();
+    });
+    btnSettings.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openSettingsModal();
+        btnSettings.blur();
+      }
+    });
 
     $("btnSponsor").addEventListener("click", () => { openSponsorModal(); });
 
@@ -1160,7 +1276,7 @@
         }
         openLoginModal(data.qrDataUrl, data.key);
       } catch (e) {
-        showError(`获取二维码失败：${e.message}`);
+        showError(`获取登录二维码失败，请稍候再试...`);
       } finally {
         btnLogin.disabled = false;
         btnLogin.textContent = oldText;
@@ -1196,7 +1312,8 @@
       avatar.classList.add("hidden");
     });
 
-    // 初始化登录态
+    // 初始化主题与登录态
+    initTheme();
     setPauseButton("pause", false);
     applyActionState();
     refreshMe();

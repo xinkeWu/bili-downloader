@@ -157,6 +157,19 @@ ffmpeg -version
 
 说明 `%TEMP%\jdk.jpackage*\` 下的 exe 被占用。先关闭正在运行的 BiliDownloader 和本项目的 `mvn`/`java` 进程，再重新执行打包脚本（脚本会自动结束相关进程并重试）。仍失败时可重启电脑，或暂时关闭杀毒软件对 `%TEMP%` 的实时扫描。
 
+**桌面版提示「Port 60001 is already in use」：**
+
+关闭窗口后应用会缩到**系统托盘**继续运行，仍占用后端端口。再次双击会启动第二个进程，若端口被占用就会报错。托盘右键 **Exit** 完全退出，或再次双击时新版本会自动唤起已有窗口。重新打包安装最新版可修复。
+
+**安装后双击闪退：**
+
+1. 查看日志：`%LOCALAPPDATA%\bili-downloader\desktop-crash.log`
+2. 或在 PowerShell 从安装目录启动查看报错：
+   ```powershell
+   & "C:\Program Files\BiliDownloader\BiliDownloader.exe"
+   ```
+3. 先卸载旧版再装新版 MSI；若仍失败，把上述日志内容发出来排查
+
 | 类型 | 命令 | 说明 |
 |------|------|------|
 | **msi**（默认） | `.\build-windows.ps1` | 推荐。卸载信息由 Windows Installer 正确缓存，控制面板可正常卸载。 |
