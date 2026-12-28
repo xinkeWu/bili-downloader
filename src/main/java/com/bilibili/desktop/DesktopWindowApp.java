@@ -8,11 +8,16 @@ import javafx.scene.image.Image;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
+import javafx.geometry.Pos;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.text.FontSmoothingType;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.stage.Stage;
+import javafx.stage.Popup;
+import javafx.stage.StageStyle;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -21,6 +26,7 @@ import org.springframework.core.env.Environment;
 import java.awt.AWTException;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
+import java.awt.Font;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.event.MouseAdapter;
@@ -54,6 +60,9 @@ public class DesktopWindowApp extends Application {
     private ConfigurableApplicationContext spring;
     private Stage primaryStage;
     private TrayIcon trayIcon;
+    private Popup trayPopup;
+    private Stage trayPopupOwner;
+    private final OutsideClickWatcher outsideClickWatcher = new OutsideClickWatcher();
     private volatile boolean exitRequested = false;
 
     @Override
@@ -160,37 +169,79 @@ public class DesktopWindowApp extends Application {
             java.awt.Image awtImage = loadTrayImage();
             if (awtImage == null) return;
 
-            // Use native tray popup menu to ensure right-click works reliably on Windows.
-            PopupMenu menu = new PopupMenu();
-            MenuItem openItem = new MenuItem("Open");
-            MenuItem exitItem = new MenuItem("Exit");
-            menu.add(openItem);
-            menu.add(exitItem);
-
-            trayIcon = new TrayIcon(awtImage, "哔哩下载", menu);
+            Label openItem = new Label("打开");
+            Label exitItem = new Label("退出");
+            VBox menu = new VBox(openItem, exitItem);
+            menu.setAlignment(Pos.CENTER_LEFT);
+            menu.setStyle("-fx-background-color: #171717; -fx-background-radius: 9; -fx-padding: 5; -fx-spacing: 1; -fx-effect: dropshadow(gaussian, rgba(0,0,0,.4), 12, 0.18, 0, 3);");
+            for (Label item : new Label[]{openItem, exitItem}) {
+                item.setMinWidth(112); item.setPrefHeight(32);
+                item.setStyle("-fx-text-fill: white; -fx-font-size: 13px; -fx-padding: 0 10; -fx-background-radius: 6; -fx-cursor: hand;");
+                item.setOnMouseEntered(e -> item.setStyle("-fx-text-fill: white; -fx-font-size: 13px; -fx-padding: 0 10; -fx-background-radius: 6; -fx-background-color: #343434; -fx-cursor: hand;"));
+                item.setOnMouseExited(e -> item.setStyle("-fx-text-fill: white; -fx-font-size: 13px; -fx-padding: 0 10; -fx-background-radius: 6; -fx-cursor: hand;"));
+            }
+            trayPopup = new Popup();
+            trayPopup.getContent().add(menu);
+            trayPopup.setAutoHide(true);
+            trayPopup.setAutoFix(true);
+            trayPopup.setHideOnEscape(true);
+            trayPopup.setOnHidden(event -> outsideClickWatcher.stop());
+            trayPopupOwner = new Stage(StageStyle.UTILITY);
+            trayPopupOwner.setOpacity(0);
+            trayPopupOwner.setWidth(1);
+            trayPopupOwner.setHeight(1);
+            trayPopupOwner.setX(-100);
+            trayPopupOwner.setY(-100);
+            trayPopupOwner.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
+                if (!isFocused && trayPopup != null && trayPopup.isShowing()) trayPopup.hide();
+            });
+            trayPopupOwner.show();
+            trayPopupOwner.toBack();
+            primaryStage.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
+                if (!isFocused && trayPopup != null && trayPopup.isShowing()) trayPopup.hide();
+            });
+            trayIcon = new TrayIcon(awtImage, "哔哩下载");
             trayIcon.setImageAutoSize(true);
 
-            openItem.addActionListener(e -> showMainWindow());
-            exitItem.addActionListener(e -> {
-                exitRequested = true;
-                Platform.runLater(() -> {
-                    try {
-                        if (trayIcon != null) {
-                            tray.remove(trayIcon);
-                            trayIcon = null;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                    Platform.exit();
-                });
-            });
+            openItem.setOnMouseClicked(e -> { trayPopup.hide(); showMainWindow(); });
+            exitItem.setOnMouseClicked(e -> { trayPopup.hide(); exitRequested = true; Platform.exit(); });
 
             trayIcon.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
-                    if (e.getButton() == MouseEvent.BUTTON1) {
+                    if (e.getButton() == MouseEvent.BUTTON3) {
+                        final double awtX = e.getXOnScreen();
+                        final double awtY = e.getYOnScreen();
+                        Platform.runLater(() -> {
+                            if (trayPopup == null || trayPopupOwner == null || trayIcon == null) return;
+                            double scaleX = 1.0;
+                            double scaleY = 1.0;
+                            try {
+                                java.awt.GraphicsConfiguration config = java.awt.GraphicsEnvironment
+                                        .getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration();
+                                scaleX = config.getDefaultTransform().getScaleX();
+                                scaleY = config.getDefaultTransform().getScaleY();
+                            } catch (Exception ignored) { }
+                            double x = awtX / scaleX;
+                            double y = awtY / scaleY;
+                            trayPopup.show(trayPopupOwner, x + 22, y - 78);
+                            final double popupX = trayPopup.getX();
+                            final double popupY = trayPopup.getY();
+                            final double popupW = trayPopup.getWidth();
+                            final double popupH = trayPopup.getHeight();
+                            final double sx = scaleX;
+                            final double sy = scaleY;
+                            outsideClickWatcher.start((px, py) -> {
+                                double logicalX = px / sx;
+                                double logicalY = py / sy;
+                                return logicalX >= popupX && logicalX <= popupX + popupW
+                                        && logicalY >= popupY && logicalY <= popupY + popupH;
+                            }, () -> Platform.runLater(() -> {
+                                if (trayPopup != null && trayPopup.isShowing()) trayPopup.hide();
+                            }));
+                        });
+                    } else if (e.getButton() == MouseEvent.BUTTON1) {
                         showMainWindow();
-                        return;
                     }
                 }
             });
